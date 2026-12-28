@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import type { InteractableItem } from '@/types/campus';
 import { getMaterials } from '@/engine/core/materials';
 import {
+  createBlueDoveCeilingLatticeTexture,
   createBlueDoveColumnTexture,
+  createBlueDoveDiamondFloorTexture,
+  createBlueSpringNourishMuralTexture,
+  createKnowledgeCeilingMuralTexture,
   createPeacockMuralTexture,
   createSignTexture,
   createWarliColumnTexture,
   createWarliMedallionTexture,
+  createWoodSlatCladdingTexture,
 } from '@/engine/core/textures';
 import {
   addBoxCollider,
@@ -1630,13 +1635,16 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
 
   // =========================================================================
   // 6. NEW KNOWLEDGE CENTRE (REAL_BUILDINGS id === 1581553392)
-  //    Exact OSM polygon marble floor & ceiling + oriented library interior
+  //    3-Story Rounded-Triangle Sunlit Atrium, Wood-Slat Balconies,
+  //    Clerestory Ring, World-Map Ceiling Mural & 14 Floating Open Books
   // =========================================================================
   {
     const kc = REAL_BUILDINGS.find((b) => b.id === 1581553392);
     if (kc) {
       const y = 0.25;
-      const h = 5.0; // ceiling underside 5.25 < 5.4
+      const totalH = 12.6;
+      const level1Y = 4.35; // world y = 4.60 (matches terrain.ts)
+      const level2Y = 8.55; // world y = 8.80
       const rotY = Math.atan2(-0.948, 0.316); // local +Z points West toward entrance (160.1, 65.95)
       const frame = makeOrientedFrame(177.5, 61.0, y, rotY);
 
@@ -1647,213 +1655,860 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
         label: 'New Knowledge Centre',
       });
 
+      // Local-frame helpers
+      const localPoly: [number, number][] = kc.polygon.map(([wx, wz]) => {
+        const dx = wx - frame.cx;
+        const dz = wz - frame.cz;
+        return [dx * frame.cos - dz * frame.sin, dx * frame.sin + dz * frame.cos];
+      });
+
+      const holeCX = -3.0;
+      const holeCZ = 0.0;
+      const holeRX = 9.0;
+      const holeRZ = 10.0;
+      const sampleRoundedTriangle = (scale = 1.0, segments = 36): [number, number][] => {
+        const pts: [number, number][] = [];
+        for (let i = 0; i < segments; i++) {
+          const theta = (i / segments) * Math.PI * 2;
+          const r = 1 / (1 + 0.14 * Math.cos(3 * theta));
+          pts.push([
+            holeCX + Math.cos(theta) * holeRX * r * scale,
+            holeCZ + Math.sin(theta) * holeRZ * r * scale,
+          ]);
+        }
+        return pts;
+      };
+
+      const makeShapeFromXZ = (pts: readonly [number, number][], uvScale = 1): THREE.Shape => {
+        const v2 = pts.map(([lx, lz]) => new THREE.Vector2(lx, -lz));
+        if (THREE.ShapeUtils.isClockWise(v2)) v2.reverse();
+        const s = new THREE.Shape(v2.map((p) => new THREE.Vector2(p.x * uvScale, p.y * uvScale)));
+        s.closePath();
+        return s;
+      };
+
+      const makeHolePathFromXZ = (pts: readonly [number, number][]): THREE.Path => {
+        const v2 = pts.map(([lx, lz]) => new THREE.Vector2(lx, -lz));
+        if (!THREE.ShapeUtils.isClockWise(v2)) v2.reverse();
+        const p = new THREE.Path(v2);
+        p.closePath();
+        return p;
+      };
+
+      const scaleExtrudeUVs = (geo: THREE.BufferGeometry, uvScale: number): void => {
+        const uv = geo.attributes.uv;
+        if (!uv) return;
+        for (let i = 0; i < uv.count; i++) {
+          uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale);
+        }
+        uv.needsUpdate = true;
+      };
+
+      // Builds a smooth closed vertical ribbon wall along an XZ loop (1 draw call, clean wrapping UVs)
+      const createClosedRibbon = (
+        pts: readonly [number, number][],
+        yBot: number,
+        yTop: number,
+        uRepeat: number,
+        mat: THREE.Material
+      ): THREE.Mesh => {
+        const n = pts.length;
+        const positions: number[] = [];
+        const uvs: number[] = [];
+        const indices: number[] = [];
+        let perim = 0;
+        const cum: number[] = [0];
+        for (let i = 0; i < n; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % n];
+          perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+          cum.push(perim);
+        }
+        for (let i = 0; i <= n; i++) {
+          const [px, pz] = pts[i % n];
+          const u = (cum[i] / (perim || 1)) * uRepeat;
+          positions.push(px, yBot, pz, px, yTop, pz);
+          uvs.push(u, 0, u, 1);
+          if (i < n) {
+            const b = i * 2;
+            indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, mat);
+      };
+
+      const createClosedRailTube = (
+        pts: readonly [number, number][],
+        yPos: number,
+        radius: number,
+        mat: THREE.Material
+      ): THREE.Mesh => {
+        const curve = new THREE.CatmullRomCurve3(
+          pts.map(([px, pz]) => new THREE.Vector3(px, yPos, pz)),
+          true
+        );
+        return new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 2, radius, 8, true), mat);
+      };
+
+      // Shared Knowledge Centre materials (warm sunlit modern library palette)
+      const terrazzoTex = createTileFloorTexture('#f5f0e6', '#ebe3d5', '#d4cab9', 10, 12);
+      const terrazzoFloorMat = new THREE.MeshStandardMaterial({
+        map: terrazzoTex,
+        roughness: 0.24,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+      });
+      const brightWhiteCeilingMat = new THREE.MeshStandardMaterial({
+        color: 0xfbfaf7,
+        emissive: new THREE.Color(0xfff8ee),
+        emissiveIntensity: 0.42,
+        roughness: 0.72,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      });
+      const whiteTrimMat = new THREE.MeshStandardMaterial({
+        color: 0xf8f6f2,
+        emissive: new THREE.Color(0xfff8ee),
+        emissiveIntensity: 0.22,
+        roughness: 0.42,
+        metalness: 0.04,
+      });
+      const woodSlatMat = new THREE.MeshStandardMaterial({
+        map: createWoodSlatCladdingTexture(5, 1),
+        roughness: 0.52,
+        metalness: 0.06,
+        side: THREE.DoubleSide,
+      });
+      const oakMat = new THREE.MeshStandardMaterial({
+        color: 0xc28e5b,
+        roughness: 0.48,
+        metalness: 0.04,
+      });
+      const oakDarkMat = new THREE.MeshStandardMaterial({
+        color: 0x8f6239,
+        roughness: 0.52,
+        metalness: 0.05,
+      });
+      const marbleDeskMat = new THREE.MeshStandardMaterial({
+        color: 0xf4f1ea,
+        roughness: 0.18,
+        metalness: 0.06,
+      });
+      const bronzeMat = new THREE.MeshStandardMaterial({
+        color: 0x2f2823,
+        roughness: 0.34,
+        metalness: 0.68,
+      });
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xcfa04a,
+        roughness: 0.26,
+        metalness: 0.82,
+      });
+      const brassGlowMat = new THREE.MeshStandardMaterial({
+        color: 0xfff3d4,
+        emissive: new THREE.Color(0xffdfa0),
+        emissiveIntensity: 0.85,
+        roughness: 0.3,
+      });
+      const clearGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xe6f4fc,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.08,
+        metalness: 0.15,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const clerestoryGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xe6f5ff,
+        emissive: new THREE.Color(0xd8f0ff),
+        emissiveIntensity: 0.72,
+        roughness: 0.1,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      });
+      const planterMat = new THREE.MeshStandardMaterial({ color: 0xf2eee6, roughness: 0.38 });
+      const soilMat = new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 0.92 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7d43, roughness: 0.68 });
+      const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x4ca65a, roughness: 0.62 });
+
       const kcWorld = new THREE.Group();
       kcWorld.name = 'NewKnowledgeCentreInterior';
-      kcWorld.add(createPolygonSlab(kc.polygon, 0.14, y - 0.14, 0.14, m.marble));
-      kcWorld.add(createPolygonSlab(kc.polygon, 0.16, y + h, 0.1, m.creamCeiling));
+      kcWorld.add(createPolygonSlab(kc.polygon, 0.14, y - 0.14, 0.022, terrazzoFloorMat));
 
       const g = new THREE.Group();
       g.position.set(frame.cx, y, frame.cz);
       g.rotation.y = rotY;
       kcWorld.add(g);
 
-      // Orange/yellow ceiling soffit beams & linear LED light strips
-      for (const sz of [-6.5, -1.5, 3.5, 8.5]) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.22, 0.62), yellowSoffitMat);
-        band.position.set(-0.5, h - 0.12, sz);
-        const led = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.05, 0.22), m.fluorescent);
-        led.position.set(-0.5, h - 0.24, sz);
-        g.add(band, led);
-      }
-
-      // Signature angled crimson-red feature core wall + dark granite skirting + crisp signage
-      const buildCrimsonSeg = (ax: number, az: number, bx: number, bz: number, label: string) => {
-        const dx = bx - ax;
-        const dz = bz - az;
-        const len = Math.hypot(dx, dz);
-        const ang = -Math.atan2(dz, dx);
-        const midX = (ax + bx) * 0.5;
-        const midZ = (az + bz) * 0.5;
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(len, h - 0.08, 0.34), m.crimsonWall);
-        wall.position.set(midX, (h - 0.08) * 0.5, midZ);
-        wall.rotation.y = ang;
-        const skirt = new THREE.Mesh(new THREE.BoxGeometry(len + 0.08, 0.24, 0.42), m.graniteDark);
-        skirt.position.set(midX, 0.12, midZ);
-        skirt.rotation.y = ang;
-        g.add(wall, skirt);
-        addOrientedWallSegment(frame, ax, az, bx, bz, 0.21, h - 0.08, label);
-      };
-      buildCrimsonSeg(-1.8, 2.4, 3.2, 0.2, 'New KC Crimson Core 1');
-      buildCrimsonSeg(3.2, 0.2, 3.2, -5.6, 'New KC Crimson Core 2');
-
-      // Mount "NEW KNOWLEDGE CENTRE" sign facing +Z (toward incoming West entrance)
-      const seg1Ang = -Math.atan2(0.2 - 2.4, 3.2 - -1.8);
-      addSignBoard(
-        g,
-        'NEW KNOWLEDGE CENTRE',
-        'MUJ DIGITAL ARCHIVE & STACKS',
-        4.6,
-        0.95,
-        0.7 + Math.sin(seg1Ang) * 0.21,
-        3.45,
-        1.3 + Math.cos(seg1Ang) * 0.21,
-        seg1Ang,
-        { bg: '#7f1d1d', accent: '#fbbf24' }
-      );
-
-      // 4 yellow cylindrical columns (with circular colliders)
-      const kcCols: readonly [number, number][] = [
-        [-5.6, 6.0],
-        [5.6, 6.0],
-        [-5.6, -4.2],
-        [5.6, -4.2],
+      // -------------------------------------------------------------------
+      // Two Open Rounded-Triangle Atrium Balconies (Level 1 & Level 2)
+      // -------------------------------------------------------------------
+      const innerRimPts = sampleRoundedTriangle(1.0, 36);
+      const stairCutoutPts: readonly [number, number][] = [
+        [9.1, -5.9],
+        [12.7, -5.9],
+        [12.7, 6.3],
+        [9.1, 6.3],
       ];
-      for (const [cx, cz] of kcCols) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, h, 14), yellowSoffitMat);
-        col.position.set(cx, h * 0.5, cz);
-        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.26, 14), m.graniteDark);
-        plinth.position.set(cx, 0.13, cz);
-        g.add(col, plinth);
-        addOrientedCollider(frame, cx, cz, 0.84, h, 0.84, 'New KC Column');
-      }
 
-      // Frosted-orange striped glass reading pod (open doorway facing +X)
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0xd9eef8,
-        transparent: true,
-        opacity: 0.34,
-        roughness: 0.12,
-        metalness: 0.2,
-        side: THREE.DoubleSide,
-      });
-      const frostOrangeMat = new THREE.MeshStandardMaterial({
-        color: 0xf97316,
-        transparent: true,
-        opacity: 0.82,
-        roughness: 0.32,
-      });
-      const addPodGlass = (ax: number, az: number, bx: number, bz: number, label: string) => {
-        const dx = bx - ax;
-        const dz = bz - az;
-        const len = Math.hypot(dx, dz);
-        const ang = -Math.atan2(dz, dx);
-        const midX = (ax + bx) * 0.5;
-        const midZ = (az + bz) * 0.5;
-        const pane = new THREE.Mesh(new THREE.BoxGeometry(len, 3.1, 0.08), glassMat);
-        pane.position.set(midX, 1.55, midZ);
-        pane.rotation.y = ang;
-        g.add(pane);
-        for (const sy of [1.05, 1.5, 1.95]) {
-          const stripe = new THREE.Mesh(new THREE.BoxGeometry(len, 0.16, 0.1), frostOrangeMat);
-          stripe.position.set(midX, sy, midZ);
-          stripe.rotation.y = ang;
-          g.add(stripe);
+      const buildAtriumBalcony = (topY: number, includeStairHole: boolean): void => {
+        const floorShape = makeShapeFromXZ(localPoly);
+        floorShape.holes.push(makeHolePathFromXZ(innerRimPts));
+        if (includeStairHole) {
+          floorShape.holes.push(makeHolePathFromXZ(stairCutoutPts));
         }
-        const topRail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, 0.08, 0.12), steelMat);
-        topRail.position.set(midX, 3.12, midZ);
-        topRail.rotation.y = ang;
-        g.add(topRail);
-        addOrientedWallSegment(frame, ax, az, bx, bz, 0.08, 3.1, label);
-      };
-      // Pod bounds: localX ∈ [-10.2, -6.6], localZ ∈ [7.6, 12.0] with wide doorway along +X (z∈[8.6, 11.0])
-      addPodGlass(-10.2, 7.6, -6.6, 7.6, 'KC Reading Pod N');
-      addPodGlass(-10.2, 12.0, -6.6, 12.0, 'KC Reading Pod S');
-      addPodGlass(-10.2, 7.6, -10.2, 12.0, 'KC Reading Pod W');
-      addPodGlass(-6.6, 7.6, -6.6, 8.6, 'KC Reading Pod Door N');
-      addPodGlass(-6.6, 11.0, -6.6, 12.0, 'KC Reading Pod Door S');
 
-      const tableMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.5 });
-      const podTable = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 1.0), tableMat);
-      podTable.position.set(-8.6, 0.76, 9.8);
-      const podLegL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.8), m.darkMetal);
-      podLegL.position.set(-9.2, 0.37, 9.8);
-      const podLegR = podLegL.clone();
-      podLegR.position.x = -8.0;
-      g.add(podTable, podLegL, podLegR);
-      addOrientedCollider(frame, -8.6, 9.8, 1.5, 0.9, 1.0, 'KC Pod Table');
+        // Top terrazzo deck (0.36m) + bright white underside soffit (0.06m) = 0.42m total
+        const floorGeo = new THREE.ExtrudeGeometry(floorShape, { depth: 0.36, bevelEnabled: false });
+        scaleExtrudeUVs(floorGeo, 0.022);
+        floorGeo.rotateX(-Math.PI * 0.5);
+        const floorMesh = new THREE.Mesh(floorGeo, terrazzoFloorMat);
+        floorMesh.position.y = topY - 0.36;
+        floorMesh.receiveShadow = true;
+        g.add(floorMesh);
 
-      // 6 white metal bookshelves filled with colorful InstancedMesh books
-      const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0xeff2f6, roughness: 0.4, metalness: 0.24 });
-      const kcShelves: readonly [number, number][] = [
-        [-8.2, 3.2],
-        [-8.2, 0.2],
-        [-8.2, -2.8],
-        [-8.2, -6.8],
-        [-1.5, -7.4],
-        [6.4, -7.4],
-      ];
-      const bookGeo = new THREE.BoxGeometry(0.17, 0.27, 0.25);
-      const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.65, metalness: 0.04 });
-      const bookInst = new THREE.InstancedMesh(bookGeo, bookMat, kcShelves.length * 4 * 11);
-      const dummy = new THREE.Object3D();
-      const bookPalette = [0xc0392b, 0x2563eb, 0x16a34a, 0xd97706, 0x7c3aed, 0x0d9488, 0xf43f5e, 0x475569];
-      const tmpColor = new THREE.Color();
-      let bIdx = 0;
+        const soffitGeo = new THREE.ExtrudeGeometry(floorShape, { depth: 0.06, bevelEnabled: false });
+        soffitGeo.rotateX(-Math.PI * 0.5);
+        const soffitMesh = new THREE.Mesh(soffitGeo, brightWhiteCeilingMat);
+        soffitMesh.position.y = topY - 0.42;
+        g.add(soffitMesh);
 
-      for (let s = 0; s < kcShelves.length; s++) {
-        const [sx, sz] = kcShelves[s];
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.25, 0.44), shelfFrameMat);
-        shelf.position.set(sx, 1.125, sz);
-        g.add(shelf);
-        addOrientedCollider(frame, sx, sz, 2.55, 2.25, 0.5, 'New KC Bookshelf');
+        // Curved warm teak wood-slat fascia (0.64m tall) inset inward (0.982) so zero Z-fighting with balcony slab!
+        const fasciaRimPts = sampleRoundedTriangle(0.982, 36);
+        const fascia = createClosedRibbon(fasciaRimPts, topY - 0.46, topY + 0.18, 1.0, woodSlatMat);
+        g.add(fascia);
 
-        for (let tier = 0; tier < 4; tier++) {
-          const ty = 0.45 + tier * 0.46;
-          for (let k = 0; k < 11; k++) {
-            dummy.position.set(sx - 1.0 + k * 0.2, ty, sz + (tier % 2 === 0 ? 0.14 : -0.14));
-            dummy.rotation.set(0, 0, (k + tier) % 5 === 0 ? 0.08 : 0);
-            dummy.scale.set(0.85, 0.85 + ((s + k) % 3) * 0.1, 1);
-            dummy.updateMatrix();
-            bookInst.setMatrixAt(bIdx, dummy.matrix);
-            tmpColor.setHex(bookPalette[(s * 7 + tier * 3 + k) % bookPalette.length]);
-            bookInst.setColorAt(bIdx, tmpColor);
-            bIdx++;
+        // Crisp white sculpted upper & lower lip rims bridging slab seam cleanly
+        g.add(createClosedRailTube(sampleRoundedTriangle(0.991, 36), topY + 0.18, 0.12, whiteTrimMat));
+        g.add(createClosedRailTube(sampleRoundedTriangle(0.991, 36), topY - 0.43, 0.08, whiteTrimMat));
+
+        // Frameless clear glass balustrade (1.08m high) + slim dark-bronze handrail
+        const glassBalustrade = createClosedRibbon(fasciaRimPts, topY + 0.22, topY + 1.08, 1.0, clearGlassMat);
+        g.add(glassBalustrade);
+        g.add(createClosedRailTube(fasciaRimPts, topY + 1.08, 0.036, bronzeMat));
+
+        // 18 slim bronze vertical glass stanchions
+        const postGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.92, 6);
+        const postInst = new THREE.InstancedMesh(postGeo, bronzeMat, 18);
+        const pd = new THREE.Object3D();
+        for (let i = 0; i < 18; i++) {
+          const [px, pz] = fasciaRimPts[i * 2];
+          pd.position.set(px, topY + 0.62, pz);
+          pd.rotation.set(0, 0, 0);
+          pd.scale.set(1, 1, 1);
+          pd.updateMatrix();
+          postInst.setMatrixAt(i, pd.matrix);
+        }
+        postInst.instanceMatrix.needsUpdate = true;
+        g.add(postInst);
+
+        // Flush warm-white circular LED soffit downlights around walkway underside
+        const ledPts = sampleRoundedTriangle(1.42, 12);
+        const ledGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.04, 14);
+        for (const [lx, lz] of ledPts) {
+          if (lx > -19 && lx < 22 && lz > -23 && lz < 16) {
+            if (includeStairHole && lx > 8.6 && lx < 13.2 && lz > -6.4 && lz < 6.8) continue;
+            const led = new THREE.Mesh(ledGeo, m.fluorescent);
+            led.position.set(lx, topY - 0.43, lz);
+            g.add(led);
           }
         }
-      }
-      bookInst.count = bIdx;
-      bookInst.instanceMatrix.needsUpdate = true;
-      if (bookInst.instanceColor) bookInst.instanceColor.needsUpdate = true;
-      g.add(bookInst);
+      };
 
-      // 4 dark-gray study tables with ergonomic black mesh chairs
-      const kcTables: readonly [number, number][] = [
-        [4.8, 10.4],
-        [7.8, 2.8],
-        [-3.6, 4.4],
-        [-2.2, -2.8],
+      buildAtriumBalcony(level1Y, true);
+      buildAtriumBalcony(level2Y, false);
+
+      // Register Level 1 rounded-triangle rim safety colliders
+      for (let i = 0; i < innerRimPts.length; i++) {
+        const a = innerRimPts[i];
+        const b = innerRimPts[(i + 1) % innerRimPts.length];
+        addOrientedWallSegment(frame, a[0], a[1], b[0], b[1], 0.12, 1.25, `KC L1 Atrium Rim ${i}`, level1Y);
+      }
+
+      // -------------------------------------------------------------------
+      // Top Clerestory Daylight Window Ring (8.65 .. 12.35m)
+      // -------------------------------------------------------------------
+      const clerePts = sampleRoundedTriangle(1.12, 36);
+      const clereRing = createClosedRibbon(clerePts, 8.65, totalH - 0.25, 1.0, clerestoryGlassMat);
+      g.add(clereRing);
+
+      // White soffit collar bridging Level 2 opening to clerestory base
+      const collarShape = makeShapeFromXZ(clerePts);
+      collarShape.holes.push(makeHolePathFromXZ(innerRimPts));
+      const collarGeo = new THREE.ExtrudeGeometry(collarShape, { depth: 0.14, bevelEnabled: false });
+      collarGeo.rotateX(-Math.PI * 0.5);
+      const collarMesh = new THREE.Mesh(collarGeo, whiteTrimMat);
+      collarMesh.position.y = 8.55;
+      g.add(collarMesh);
+
+      // 28 crisp dark-bronze vertical mullions + top/bottom transoms
+      const mullionPts = sampleRoundedTriangle(1.108, 28);
+      const mulGeo = new THREE.BoxGeometry(0.11, 3.74, 0.16);
+      const mulInst = new THREE.InstancedMesh(mulGeo, bronzeMat, mullionPts.length);
+      const md = new THREE.Object3D();
+      for (let i = 0; i < mullionPts.length; i++) {
+        const [mx, mz] = mullionPts[i];
+        const nxt = mullionPts[(i + 1) % mullionPts.length];
+        md.position.set(mx, 10.5, mz);
+        md.rotation.set(0, Math.atan2(nxt[0] - mx, nxt[1] - mz), 0);
+        md.scale.set(1, 1, 1);
+        md.updateMatrix();
+        mulInst.setMatrixAt(i, md.matrix);
+      }
+      mulInst.instanceMatrix.needsUpdate = true;
+      g.add(mulInst);
+      g.add(createClosedRailTube(mullionPts, 8.72, 0.06, bronzeMat));
+      g.add(createClosedRailTube(mullionPts, 12.28, 0.06, bronzeMat));
+
+      // -------------------------------------------------------------------
+      // Bright White Outer Ceiling, Rounded-Triangle Mural & Cove Border
+      // -------------------------------------------------------------------
+      const muralY = totalH - 0.18; // 12.42m
+      const ceilShape = makeShapeFromXZ(localPoly);
+      const ceilGeo = new THREE.ExtrudeGeometry(ceilShape, { depth: 0.14, bevelEnabled: false });
+      ceilGeo.rotateX(-Math.PI * 0.5);
+      const ceilDeck = new THREE.Mesh(ceilGeo, brightWhiteCeilingMat);
+      ceilDeck.position.y = totalH - 0.08;
+      g.add(ceilDeck);
+
+      // Mural fitted strictly inside the rounded-triangle cove (1.13x) so zero square corners bleed out
+      const muralPts = sampleRoundedTriangle(1.14, 48);
+      const muralShape = makeShapeFromXZ(muralPts);
+      const muralGeo = new THREE.ShapeGeometry(muralShape, 1);
+      muralGeo.computeBoundingBox();
+      if (muralGeo.boundingBox) {
+        const bb = muralGeo.boundingBox;
+        const spanX = bb.max.x - bb.min.x || 1;
+        const spanY = bb.max.y - bb.min.y || 1;
+        const pos = muralGeo.attributes.position;
+        const uv = muralGeo.attributes.uv;
+        for (let i = 0; i < pos.count; i++) {
+          uv.setXY(i, (pos.getX(i) - bb.min.x) / spanX, (pos.getY(i) - bb.min.y) / spanY);
+        }
+        uv.needsUpdate = true;
+      }
+      muralGeo.rotateX(-Math.PI * 0.5);
+      const muralTex = createKnowledgeCeilingMuralTexture();
+      const muralMat = new THREE.MeshStandardMaterial({
+        map: muralTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: muralTex,
+        emissiveIntensity: 0.42,
+        roughness: 0.65,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      });
+      const muralMesh = new THREE.Mesh(muralGeo, muralMat);
+      muralMesh.position.y = muralY;
+      g.add(muralMesh);
+
+      // Sculpted white rounded-triangle cove border right below mural
+      const coveOuterPts = sampleRoundedTriangle(1.26, 36);
+      const coveInnerPts = sampleRoundedTriangle(1.06, 36);
+      const coveShape = makeShapeFromXZ(coveOuterPts);
+      coveShape.holes.push(makeHolePathFromXZ(coveInnerPts));
+      const coveGeo = new THREE.ExtrudeGeometry(coveShape, { depth: 0.22, bevelEnabled: false });
+      coveGeo.rotateX(-Math.PI * 0.5);
+      const coveMesh = new THREE.Mesh(coveGeo, brightWhiteCeilingMat);
+      coveMesh.position.y = totalH - 0.3;
+      g.add(coveMesh);
+
+      // -------------------------------------------------------------------
+      // 14 Sculptural 3D Floating Open Books Suspended on Steel Wires
+      // -------------------------------------------------------------------
+      const wireMat = new THREE.MeshStandardMaterial({ color: 0xbac2cc, roughness: 0.35, metalness: 0.85 });
+      const pageCreamMat = new THREE.MeshStandardMaterial({
+        color: 0xfbf5e6,
+        emissive: new THREE.Color(0xfff5dc),
+        emissiveIntensity: 0.16,
+        roughness: 0.72,
+        side: THREE.DoubleSide,
+      });
+
+      const addFloatingOpenBook = (
+        parent: THREE.Object3D,
+        bx: number,
+        by: number,
+        bz: number,
+        scale: number,
+        coverHex: number,
+        rotX: number,
+        rotY: number,
+        rotZ: number
+      ): void => {
+        const dropLen = Math.max(0.2, muralY - by);
+        const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, dropLen, 5), wireMat);
+        wire.position.set(bx, by + dropLen * 0.5, bz);
+        parent.add(wire);
+
+        const book = new THREE.Group();
+        book.position.set(bx, by, bz);
+        book.rotation.set(rotX, rotY, rotZ);
+        book.scale.setScalar(scale);
+
+        const coverMat = new THREE.MeshStandardMaterial({
+          color: coverHex,
+          roughness: 0.48,
+          metalness: 0.08,
+        });
+
+        // Spine
+        const spine = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.62), coverMat);
+        book.add(spine);
+
+        // Two angled hardcover boards
+        for (const side of [-1, 1]) {
+          const cover = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.032, 0.64), coverMat);
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.05, 0.01, 0);
+          pivot.rotation.z = side * 0.42;
+          cover.position.set(side * 0.23, 0, 0);
+          pivot.add(cover);
+          book.add(pivot);
+
+          // 3 fanned arched cream page sheets per side (6 total)
+          for (let p = 0; p < 3; p++) {
+            const page = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.012, 0.58), pageCreamMat);
+            const pPivot = new THREE.Group();
+            pPivot.position.set(side * 0.04, 0.025 + p * 0.01, 0);
+            pPivot.rotation.z = side * (0.48 + (2 - p) * 0.16);
+            page.position.set(side * 0.21, 0, 0);
+            pPivot.add(page);
+            book.add(pPivot);
+          }
+        }
+        parent.add(book);
+      };
+
+      const bookCovers = [0x6d7ba3, 0xd29b9b, 0x7a2634, 0xeee4d0, 0x4a7d8a, 0xd8a350];
+      const floatingBookSpecs: ReadonlyArray<[number, number, number, number, number, number, number]> = [
+        [-3.0, 11.4, -0.4, 1.38, 0.14, 0.2, -0.1],
+        [-5.2, 10.7, 1.9, 1.16, -0.18, 1.1, 0.14],
+        [-0.8, 10.2, 2.2, 1.24, 0.22, -0.8, 0.12],
+        [-1.1, 11.2, -2.5, 1.12, -0.12, 2.1, -0.18],
+        [-5.8, 9.6, -2.1, 1.08, 0.18, 0.7, -0.12],
+        [-7.5, 10.9, 0.2, 1.22, -0.2, 1.6, 0.08],
+        [0.9, 9.4, 0.3, 1.18, 0.15, -1.5, -0.14],
+        [-3.2, 9.0, 4.3, 1.1, -0.16, 0.3, 0.16],
+        [-3.4, 9.9, -4.6, 1.16, 0.2, 2.6, -0.1],
+        [-6.6, 8.8, 3.8, 0.98, 0.24, -0.5, -0.16],
+        [0.1, 11.6, 4.1, 1.04, -0.1, 1.2, 0.12],
+        [-8.3, 10.1, -2.9, 0.95, 0.12, -2.1, 0.1],
+        [1.4, 10.6, -2.8, 1.02, -0.22, 0.9, -0.14],
+        [-3.0, 8.65, 1.5, 1.28, 0.08, -1.1, 0.06],
       ];
-      const kcChairs: DiningChairSpec[] = [
-        { x: -8.6, z: 9.0, rotY: 0, colorHex: 0x1e2229 },
-        { x: -8.6, z: 10.6, rotY: Math.PI, colorHex: 0x1e2229 },
+      for (let i = 0; i < floatingBookSpecs.length; i++) {
+        const [bx, by, bz, sc, rx, ry, rz] = floatingBookSpecs[i];
+        addFloatingOpenBook(g, bx, by, bz, sc, bookCovers[i % bookCovers.length], rx, ry, rz);
+      }
+
+      // -------------------------------------------------------------------
+      // Walkable Open Timber & Glass Grand Staircase
+      // lx ∈ [9.2, 12.6], lz = 6.2 → -5.8, localY = 0 → 4.35
+      // -------------------------------------------------------------------
+      const stairSteps = 24;
+      const stairZStart = 6.2;
+      const stairZEnd = -5.8;
+      const stairSpanZ = stairZStart - stairZEnd; // 12.0
+      const treadD = stairSpanZ / stairSteps; // 0.50
+      const stairW = 3.4;
+      const stairCX = 10.9;
+      for (let i = 0; i < stairSteps; i++) {
+        const top = ((i + 1) / stairSteps) * level1Y;
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(stairW, 0.09, treadD + 0.02), oakMat);
+        tread.position.set(stairCX, top - 0.045, stairZStart - (i + 0.5) * treadD);
+        tread.receiveShadow = true;
+        g.add(tread);
+      }
+
+      // Twin angled dark-steel stringers
+      const slopeLen = Math.hypot(stairSpanZ, level1Y);
+      const slopeAng = Math.atan2(level1Y, stairSpanZ);
+      for (const sx of [9.36, 12.44]) {
+        const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, slopeLen + 0.2), bronzeMat);
+        stringer.position.set(sx, level1Y * 0.5 - 0.16, (stairZStart + stairZEnd) * 0.5);
+        stringer.rotation.x = slopeAng;
+        g.add(stringer);
+      }
+
+      // Sloped frameless glass balustrades & bronze handrails on West (open drop) & East sides
+      const buildSlopedGlassWall = (xPos: number): void => {
+        const verts = new Float32Array([
+          xPos, 0.0, stairZStart,
+          xPos, 0.0 + 1.08, stairZStart,
+          xPos, level1Y + 1.08, stairZEnd,
+          xPos, 0.0, stairZStart,
+          xPos, level1Y + 1.08, stairZEnd,
+          xPos, level1Y, stairZEnd,
+        ]);
+        const glassGeo = new THREE.BufferGeometry();
+        glassGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+        glassGeo.computeVertexNormals();
+        g.add(new THREE.Mesh(glassGeo, clearGlassMat));
+
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, slopeLen + 0.15, 8), bronzeMat);
+        rail.position.set(xPos, level1Y * 0.5 + 1.08, (stairZStart + stairZEnd) * 0.5);
+        rail.rotation.x = Math.PI * 0.5 + slopeAng;
+        g.add(rail);
+      };
+      buildSlopedGlassWall(9.2);
+      buildSlopedGlassWall(12.6);
+
+      // Level 1 South stairwell edge guardrail (leaving North top landing lz = -5.9 wide open!)
+      const l1SouthGlass = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.02, 0.06), clearGlassMat);
+      l1SouthGlass.position.set(10.9, level1Y + 0.55, 6.3);
+      const l1SouthRail = new THREE.Mesh(new THREE.BoxGeometry(3.68, 0.06, 0.08), bronzeMat);
+      l1SouthRail.position.set(10.9, level1Y + 1.08, 6.3);
+      g.add(l1SouthGlass, l1SouthRail);
+
+      addOrientedWallSegment(frame, 9.15, -5.8, 9.15, 6.2, 0.08, 5.6, 'KC Stair West Guardrail', 0);
+      addOrientedWallSegment(frame, 12.65, -5.8, 12.65, 6.2, 0.08, 5.6, 'KC Stair East Guardrail', 0);
+      addOrientedWallSegment(frame, 9.1, 6.3, 12.7, 6.3, 0.08, 1.25, 'KC L1 Stairwell South Rail', level1Y);
+
+      addSignBoard(
+        g,
+        '↑ LEVEL 1 & 2',
+        'SILENT READING • SKY ATRIUM',
+        3.2,
+        0.72,
+        10.9,
+        3.4,
+        6.35,
+        0,
+        { bg: '#2c221b', accent: '#e5b869', doubleSided: true }
+      );
+
+      // -------------------------------------------------------------------
+      // Warm Modern Ground-Floor Furnishings
+      // -------------------------------------------------------------------
+      // Curved oak & white-marble RFID Welcome Desk at (-0.8, 12.4) facing +Z entrance
+      const deskG = new THREE.Group();
+      deskG.position.set(-0.8, 0, 12.4);
+      const deskBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.3, 2.3, 1.02, 24, 1, false, -Math.PI * 0.48, Math.PI * 0.96),
+        woodSlatMat
+      );
+      deskBase.position.y = 0.51;
+      const deskCore = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.98, 1.2), oakDarkMat);
+      deskCore.position.set(0, 0.49, 0.15);
+      const deskTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.45, 2.45, 0.1, 24, 1, false, -Math.PI * 0.49, Math.PI * 0.98),
+        marbleDeskMat
+      );
+      deskTop.position.y = 1.06;
+      const deskTopBack = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.1, 1.35), marbleDeskMat);
+      deskTopBack.position.set(0, 1.06, 0.15);
+      const deskBrass = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.34, 2.34, 0.06, 24, 1, true, -Math.PI * 0.48, Math.PI * 0.96),
+        brassMat
+      );
+      deskBrass.position.y = 0.12;
+      deskG.add(deskBase, deskCore, deskTop, deskTopBack, deskBrass);
+
+      // Twin sleek RFID checkout screens
+      for (const mx of [-1.1, 1.1]) {
+        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.24, 8), bronzeMat);
+        stand.position.set(mx, 1.22, 0.55);
+        const scr = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.04), bronzeMat);
+        scr.position.set(mx, 1.4, 0.55);
+        scr.rotation.x = -0.18;
+        const glow = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.48, 0.28),
+          new THREE.MeshStandardMaterial({
+            color: 0x0f2537,
+            emissive: new THREE.Color(0x38bdf8),
+            emissiveIntensity: 0.48,
+          })
+        );
+        glow.position.set(mx, 1.4, 0.575);
+        glow.rotation.x = -0.18;
+        deskG.add(stand, scr, glow);
+      }
+      g.add(deskG);
+      addOrientedCollider(frame, -0.8, 12.6, 4.9, 1.25, 2.1, 'KC Welcome Desk');
+
+      addSignBoard(
+        g,
+        'KNOWLEDGE CENTRE',
+        'DIGITAL ARCHIVE • CHECK-IN',
+        2.6,
+        0.44,
+        -0.8,
+        0.66,
+        14.78,
+        0,
+        { bg: '#2c221b', accent: '#e5b869', glow: true }
+      );
+
+      // 8 warm natural-oak bookshelves stocked with colorful InstancedMesh books
+      const bookGeo = new THREE.BoxGeometry(0.16, 0.26, 0.22);
+      const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.64, metalness: 0.04 });
+      const bookPalette = [0x6d7ba3, 0xc26d5a, 0x3b7a6c, 0xd8a350, 0x7c3e4b, 0x4b6a82, 0xe8dcc4, 0x5c646d];
+      const bookDummy = new THREE.Object3D();
+      const tmpColor = new THREE.Color();
+
+      const addOakBookshelves = (
+        parent: THREE.Object3D,
+        shelves: ReadonlyArray<[number, number, number]>,
+        baseLocalY: number,
+        label: string
+      ): void => {
+        const inst = new THREE.InstancedMesh(bookGeo, bookMat, shelves.length * 4 * 10);
+        let idx = 0;
+        for (let s = 0; s < shelves.length; s++) {
+          const [sx, sz, sRot] = shelves[s];
+          const shelfG = new THREE.Group();
+          shelfG.position.set(sx, 0, sz);
+          shelfG.rotation.y = sRot;
+          const back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 0.06), oakDarkMat);
+          back.position.y = 1.1;
+          const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.44), oakMat);
+          sideL.position.set(-1.18, 1.1, 0);
+          const sideR = sideL.clone();
+          sideR.position.x = 1.18;
+          shelfG.add(back, sideL, sideR);
+          for (let t = 0; t < 5; t++) {
+            const plank = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 0.46), oakMat);
+            plank.position.y = 0.1 + t * 0.5;
+            shelfG.add(plank);
+          }
+          parent.add(shelfG);
+
+          const isRot = Math.abs(Math.sin(sRot)) > 0.5;
+          addOrientedCollider(
+            frame,
+            sx,
+            sz,
+            isRot ? 0.54 : 2.48,
+            2.2,
+            isRot ? 2.48 : 0.54,
+            label,
+            baseLocalY
+          );
+
+          const cos = Math.cos(sRot);
+          const sin = Math.sin(sRot);
+          for (let tier = 0; tier < 4; tier++) {
+            const ty = 0.28 + tier * 0.5;
+            for (let k = 0; k < 10; k++) {
+              const ox = -0.98 + k * 0.215;
+              const oz = tier % 2 === 0 ? 0.13 : -0.13;
+              bookDummy.position.set(sx + ox * cos + oz * sin, ty, sz - ox * sin + oz * cos);
+              bookDummy.rotation.set(0, sRot, (k + tier) % 6 === 0 ? 0.08 : 0);
+              bookDummy.scale.set(0.86, 0.84 + ((s + k) % 3) * 0.1, 1);
+              bookDummy.updateMatrix();
+              inst.setMatrixAt(idx, bookDummy.matrix);
+              tmpColor.setHex(bookPalette[(s * 7 + tier * 3 + k) % bookPalette.length]);
+              inst.setColorAt(idx, tmpColor);
+              idx++;
+            }
+          }
+        }
+        inst.count = idx;
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        parent.add(inst);
+      };
+
+      const gfShelves: ReadonlyArray<[number, number, number]> = [
+        [-17.8, 10.5, 0],
+        [-17.8, 6.0, 0],
+        [-17.8, 1.5, 0],
+        [-17.8, -3.0, 0],
+        [-17.8, -7.5, 0],
+        [-17.8, -12.0, 0],
+        [-11.0, -16.8, 0],
+        [-5.0, -16.8, 0],
       ];
-      for (const [tx, tz] of kcTables) {
-        const top = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 1.2), tableMat);
-        top.position.set(tx, 0.76, tz);
-        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.74, 1.0), m.darkMetal);
-        legL.position.set(tx - 1.05, 0.37, tz);
+      addOakBookshelves(g, gfShelves, 0, 'KC Oak Bookshelf');
+
+      // Helper for oak study desk with brass lamp
+      const addOakStudyTable = (
+        parent: THREE.Object3D,
+        tx: number,
+        tz: number,
+        baseLocalY: number,
+        rotTable = 0
+      ): void => {
+        const tg = new THREE.Group();
+        tg.position.set(tx, 0, tz);
+        tg.rotation.y = rotTable;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 1.15), oakMat);
+        top.position.y = 0.76;
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.96), bronzeMat);
+        legL.position.set(-0.98, 0.37, 0);
         const legR = legL.clone();
-        legR.position.x = tx + 1.05;
-        g.add(top, legL, legR);
-        addOrientedCollider(frame, tx, tz, 2.45, 0.96, 1.24, 'New KC Study Table');
-        kcChairs.push(
-          { x: tx - 0.6, z: tz - 0.82, rotY: 0, colorHex: 0x1e2229 },
-          { x: tx + 0.6, z: tz - 0.82, rotY: 0, colorHex: 0x1e2229 },
-          { x: tx - 0.6, z: tz + 0.82, rotY: Math.PI, colorHex: 0x1e2229 },
-          { x: tx + 0.6, z: tz + 0.82, rotY: Math.PI, colorHex: 0x1e2229 }
+        legR.position.x = 0.98;
+        // Warm brass library desk lamp
+        const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.04, 12), brassMat);
+        lampBase.position.set(0, 0.82, 0);
+        const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), brassMat);
+        lampStem.position.set(0, 1.03, 0);
+        const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.14, 14), brassGlowMat);
+        lampShade.position.set(0, 1.24, 0);
+        tg.add(top, legL, legR, lampBase, lampStem, lampShade);
+        parent.add(tg);
+
+        const isRot = Math.abs(Math.sin(rotTable)) > 0.5;
+        addOrientedCollider(
+          frame,
+          tx,
+          tz,
+          isRot ? 1.2 : 2.36,
+          0.96,
+          isRot ? 2.36 : 1.2,
+          'KC Oak Study Table',
+          baseLocalY
+        );
+      };
+
+      const gfTables: ReadonlyArray<[number, number]> = [
+        [-14.5, 14.2],
+        [5.8, 12.5],
+        [14.8, 12.5],
+        [17.8, 6.8],
+        [0.0, -13.5],
+      ];
+      const gfChairs: DiningChairSpec[] = [];
+      for (const [tx, tz] of gfTables) {
+        addOakStudyTable(g, tx, tz, 0);
+        gfChairs.push(
+          { x: tx - 0.58, z: tz - 0.82, rotY: 0, colorHex: 0x334155 },
+          { x: tx + 0.58, z: tz - 0.82, rotY: 0, colorHex: 0x334155 },
+          { x: tx - 0.58, z: tz + 0.82, rotY: Math.PI, colorHex: 0x334155 },
+          { x: tx + 0.58, z: tz + 0.82, rotY: Math.PI, colorHex: 0x334155 }
         );
       }
-      addInstancedDiningChairs(g, kcChairs, m.darkMetal);
 
-      // 2 bright interior PointLights
-      const kcLight1 = new THREE.PointLight(0xfff1dc, 2.2, 32, 1.2);
-      kcLight1.position.set(-2.5, 4.1, 6.2);
-      const kcLight2 = new THREE.PointLight(0xfff4e2, 2.2, 32, 1.2);
-      kcLight2.position.set(2.8, 4.1, -3.0);
-      g.add(kcLight1, kcLight2);
+      // 2 glass-and-oak acoustic study pods in the North-West wing
+      const addAcousticPod = (px: number, pz: number, label: string): void => {
+        const pod = new THREE.Group();
+        pod.position.set(px, 0, pz);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 3.2), oakDarkMat);
+        plinth.position.y = 0.04;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.14, 3.3), oakMat);
+        roof.position.y = 2.75;
+        const led = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.35), m.fluorescent);
+        led.position.y = 2.66;
+        // Back wall oak acoustic panel, West/East glass, open South doorway (+Z)
+        const backPanel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.7, 0.1), woodSlatMat);
+        backPanel.position.set(0, 1.38, -1.55);
+        const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.66, 3.1), clearGlassMat);
+        sideW.position.set(-1.56, 1.38, 0);
+        const sideE = sideW.clone();
+        sideE.position.x = 1.56;
+        for (const cx of [-1.56, 1.56]) {
+          for (const cz of [-1.56, 1.56]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.76, 0.11), oakDarkMat);
+            post.position.set(cx, 1.38, cz);
+            pod.add(post);
+          }
+        }
+        const pDesk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.8), oakMat);
+        pDesk.position.set(0, 0.78, -0.7);
+        pod.add(plinth, roof, led, backPanel, sideW, sideE, pDesk);
+        g.add(pod);
+        addOrientedWallSegment(frame, px - 1.55, pz - 1.55, px + 1.55, pz - 1.55, 0.08, 2.7, `${label} N`);
+        addOrientedWallSegment(frame, px - 1.56, pz - 1.55, px - 1.56, pz + 1.55, 0.08, 2.7, `${label} W`);
+        addOrientedWallSegment(frame, px + 1.56, pz - 1.55, px + 1.56, pz + 1.55, 0.08, 2.7, `${label} E`);
+        gfChairs.push(
+          { x: px - 0.5, z: pz + 0.08, rotY: Math.PI, colorHex: 0x3b7a6c },
+          { x: px + 0.5, z: pz + 0.08, rotY: Math.PI, colorHex: 0x3b7a6c }
+        );
+      };
+      addAcousticPod(-16.8, -18.8, 'KC Acoustic Pod 1');
+      addAcousticPod(-11.4, -22.2, 'KC Acoustic Pod 2');
+      addInstancedDiningChairs(g, gfChairs, bronzeMat);
 
-      // Digital Archive Interactable near front of crimson feature wall
-      const [ix, iz] = toWorld(frame, 0.6, 2.8);
+      // 6 indoor leafy Ficus planters around the atrium floor
+      const planterPositions: ReadonlyArray<[number, number]> = [
+        [-13.5, 8.0],
+        [-13.5, -6.5],
+        [-3.0, -11.5],
+        [6.0, -5.5],
+        [6.0, 6.5],
+        [14.5, 11.0],
+      ];
+      for (const [px, pz] of planterPositions) {
+        const plant = new THREE.Group();
+        plant.position.set(px, 0, pz);
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 0.72, 16), planterMat);
+        pot.position.y = 0.36;
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.05, 16), brassMat);
+        rim.position.y = 0.71;
+        const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.04, 12), soilMat);
+        soil.position.y = 0.7;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.35, 8), oakDarkMat);
+        trunk.position.y = 1.35;
+        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58, 1), leafMat);
+        c1.position.set(0, 2.05, 0);
+        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 1), leafLightMat);
+        c2.position.set(0.28, 2.38, 0.14);
+        const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 1), leafMat);
+        c3.position.set(-0.26, 2.28, -0.18);
+        plant.add(pot, rim, soil, trunk, c1, c2, c3);
+        g.add(plant);
+        addOrientedCollider(frame, px, pz, 0.96, 1.6, 0.96, 'KC Ficus Planter');
+      }
+
+      // -------------------------------------------------------------------
+      // Level 1 Balcony Furnishings (localY = 4.35)
+      // -------------------------------------------------------------------
+      const level1G = new THREE.Group();
+      level1G.position.y = level1Y;
+      g.add(level1G);
+
+      const l1Shelves: ReadonlyArray<[number, number, number]> = [
+        [-19.5, 10.5, Math.PI * 0.5],
+        [-19.5, -10.5, Math.PI * 0.5],
+        [-14.0, -19.8, 0],
+        [19.5, 10.5, Math.PI * 0.5],
+      ];
+      addOakBookshelves(level1G, l1Shelves, level1Y, 'KC L1 Bookshelf');
+
+      const l1DeskSpecs: ReadonlyArray<[number, number, number]> = [
+        [-17.2, 3.5, Math.PI * 0.5],
+        [-17.2, -3.5, Math.PI * 0.5],
+        [-8.5, -14.8, 0],
+        [-1.5, -14.8, 0],
+        [16.8, 7.0, 0],
+        [16.2, 12.8, 0],
+      ];
+      const l1Chairs: DiningChairSpec[] = [];
+      for (const [tx, tz, rotT] of l1DeskSpecs) {
+        addOakStudyTable(level1G, tx, tz, level1Y, rotT);
+        const isRot = Math.abs(Math.sin(rotT)) > 0.5;
+        if (isRot) {
+          l1Chairs.push(
+            { x: tx - 0.82, z: tz - 0.58, rotY: Math.PI * 0.5, colorHex: 0x3b7a6c },
+            { x: tx - 0.82, z: tz + 0.58, rotY: Math.PI * 0.5, colorHex: 0x3b7a6c }
+          );
+        } else {
+          l1Chairs.push(
+            { x: tx - 0.58, z: tz - 0.82, rotY: 0, colorHex: 0x3b7a6c },
+            { x: tx + 0.58, z: tz - 0.82, rotY: 0, colorHex: 0x3b7a6c }
+          );
+        }
+      }
+      addInstancedDiningChairs(level1G, l1Chairs, bronzeMat);
+
+      // 3 bright warm-daylight atrium PointLights (localY = 3.8, 7.6, 11.4)
+      const kcLight1 = new THREE.PointLight(0xfff5e4, 2.4, 38, 1.15);
+      kcLight1.position.set(-2.5, 3.8, 2.0);
+      const kcLight2 = new THREE.PointLight(0xfff7ea, 2.4, 38, 1.15);
+      kcLight2.position.set(-3.0, 7.6, 0.0);
+      const kcLight3 = new THREE.PointLight(0xf6fbff, 2.5, 40, 1.1);
+      kcLight3.position.set(-3.0, 11.4, 0.0);
+      g.add(kcLight1, kcLight2, kcLight3);
+
+      // Ground Desk Archive Interactable
+      const [ix, iz] = toWorld(frame, -0.8, 14.2);
       interactables.push({
         id: 'new-knowledge-archive',
         label: 'Browse MUJ Digital Archive',
@@ -1864,7 +2519,24 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
           ctx.showToast(
             'New Knowledge Centre',
             'MUJ Digital Archive Unlocked!',
-            'Access granted to 60,000+ journals, IEEE papers & Manipal thesis archives across the silent reading wings.'
+            'Access granted to 60,000+ journals, IEEE papers & Manipal thesis archives across the 3-story sunlit atrium.'
+          );
+        },
+      });
+
+      // Level 1 Atrium Floating Books Interactable
+      const [fbx, fbz] = toWorld(frame, 4.8, -5.0);
+      interactables.push({
+        id: 'kc-floating-books',
+        label: 'Inspect Floating Book Sculpture',
+        position: { x: fbx, y: y + level1Y, z: fbz },
+        radius: 4.8,
+        onInteract: (ctx) => {
+          ctx.playChime(true);
+          ctx.showToast(
+            'Atrium Sky Installation',
+            '14 Suspended Open Books',
+            'Inspired by knowledge in flight — framed by the rounded-triangle clerestory ring & world-map ceiling mural.'
           );
         },
       });
@@ -1875,14 +2547,350 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
 
   // =========================================================================
   // 7. BLUE SPRING MESS & GYM DINING HALL (REAL_BUILDINGS id === 1141643445)
-  //    Maroon Warli columns + circular ceiling medallions + yellow tables
+  //    Ground: bright white ceiling + amber cove + Warli columns & medallions +
+  //    Nourish mural + dense yellow tables + open stairwell cutout
+  //    1st Floor (localY = 5.15): FULL open-air terrace with Fitness Studio & dining
   // =========================================================================
   {
+    // Local helpers strictly scoped to sections 7 & 8 (Blue Spring & Blue Dove)
+    const addCutoutSlabPart = (
+      parent: THREE.Object3D,
+      minX: number,
+      maxX: number,
+      minZ: number,
+      maxZ: number,
+      topY: number,
+      thick: number,
+      originX: number,
+      originZ: number,
+      topTileW: number,
+      topTileD: number,
+      botTileW: number,
+      botTileD: number,
+      topMat: THREE.Material,
+      bottomMat: THREE.Material,
+      edgeMat: THREE.Material
+    ): void => {
+      const sx = maxX - minX;
+      const sz = maxZ - minZ;
+      const cx = (minX + maxX) * 0.5;
+      const cz = (minZ + maxZ) * 0.5;
+      const geo = new THREE.BoxGeometry(sx, thick, sz);
+      const posAttr = geo.attributes.position;
+      const uvAttr = geo.attributes.uv;
+      const nrmAttr = geo.attributes.normal;
+      for (let i = 0; i < posAttr.count; i++) {
+        const ny = nrmAttr.getY(i);
+        if (Math.abs(ny) > 0.5) {
+          const wx = posAttr.getX(i) + cx;
+          const wz = posAttr.getZ(i) + cz;
+          if (ny > 0) {
+            uvAttr.setXY(i, (wx - originX) / topTileW, (wz - originZ) / topTileD);
+          } else {
+            uvAttr.setXY(i, (wx - originX) / botTileW, (wz - originZ) / botTileD);
+          }
+        }
+      }
+      uvAttr.needsUpdate = true;
+      const mesh = new THREE.Mesh(geo, [edgeMat, edgeMat, topMat, bottomMat, edgeMat, edgeMat]);
+      mesh.position.set(cx, topY - thick * 0.5, cz);
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    };
+
+    const addDropGuardRail = (
+      parent: THREE.Object3D,
+      frame: OrientedFrame,
+      ax: number,
+      az: number,
+      bx: number,
+      bz: number,
+      baseLocalY: number,
+      steelMatArg: THREE.Material,
+      glassMatArg: THREE.Material,
+      label: string
+    ): void => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      const ang = -Math.atan2(dz, dx);
+      const mx = (ax + bx) * 0.5;
+      const mz = (az + bz) * 0.5;
+      const railH = 1.05;
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(len - 0.06, railH - 0.16, 0.045), glassMatArg);
+      glass.position.set(mx, baseLocalY + 0.08 + (railH - 0.16) * 0.5, mz);
+      glass.rotation.y = ang;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.08), steelMatArg);
+      shoe.position.set(mx, baseLocalY + 0.03, mz);
+      shoe.rotation.y = ang;
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, 0.055, 0.08), steelMatArg);
+      topRail.position.set(mx, baseLocalY + railH - 0.025, mz);
+      topRail.rotation.y = ang;
+      parent.add(shoe, glass, topRail);
+      const posts = Math.max(2, Math.ceil(len / 2.4) + 1);
+      const postGeo = new THREE.BoxGeometry(0.055, railH, 0.055);
+      for (let p = 0; p < posts; p++) {
+        const t = posts === 1 ? 0.5 : p / (posts - 1);
+        const post = new THREE.Mesh(postGeo, steelMatArg);
+        post.position.set(ax + dx * t, baseLocalY + railH * 0.5, az + dz * t);
+        post.rotation.y = ang;
+        parent.add(post);
+      }
+      addOrientedWallSegment(frame, ax, az, bx, bz, 0.08, railH, label, baseLocalY);
+    };
+
+    const gymRubberMat = new THREE.MeshStandardMaterial({
+      color: 0x1e222a,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
+    const gymFrameMat = new THREE.MeshStandardMaterial({
+      color: 0x181b20,
+      roughness: 0.42,
+      metalness: 0.65,
+    });
+    const gymBeltMat = new THREE.MeshStandardMaterial({
+      color: 0x2c3038,
+      roughness: 0.96,
+      metalness: 0.0,
+    });
+    const gymLeatherMat = new THREE.MeshStandardMaterial({
+      color: 0x262930,
+      roughness: 0.55,
+      metalness: 0.08,
+    });
+    const gymAccentRedMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      roughness: 0.42,
+      metalness: 0.14,
+    });
+    const gymAccentBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x2563eb,
+      roughness: 0.42,
+      metalness: 0.14,
+    });
+    const gymScreenMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1728,
+      emissive: new THREE.Color(0x38bdf8),
+      emissiveIntensity: 0.58,
+      roughness: 0.18,
+    });
+    const gymChromeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.18,
+      metalness: 0.92,
+    });
+
+    const addTreadmill = (
+      parent: THREE.Object3D,
+      frame: OrientedFrame,
+      lx: number,
+      lz: number,
+      baseLocalY: number,
+      label: string
+    ): void => {
+      const tg = new THREE.Group();
+      tg.position.set(lx, 0, lz);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.16, 2.02), gymFrameMat);
+      deck.position.set(0, 0.12, 0);
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.03, 1.7), gymBeltMat);
+      belt.position.set(0, 0.21, -0.06);
+      const motorHood = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.2, 0.34), gymFrameMat);
+      motorHood.position.set(0, 0.24, 0.84);
+      tg.add(deck, belt, motorHood);
+      for (const sx of [-0.36, 0.36]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.24, 0.09), gymFrameMat);
+        post.position.set(sx, 0.72, 0.74);
+        post.rotation.x = -0.14;
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 8), gymChromeMat);
+        handle.rotation.x = Math.PI * 0.5;
+        handle.position.set(sx, 0.96, 0.42);
+        tg.add(post, handle);
+      }
+      const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.4, 0.11), gymFrameMat);
+      consoleBox.position.set(0, 1.32, 0.66);
+      consoleBox.rotation.x = -0.52;
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.24), gymScreenMat);
+      screen.position.set(0, 1.36, 0.6);
+      screen.rotation.set(-0.52, Math.PI, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.04, 0.14), gymAccentRedMat);
+      stripe.position.set(0, 0.21, 0.99);
+      tg.add(consoleBox, screen, stripe);
+      parent.add(tg);
+      addOrientedCollider(frame, lx, lz, 0.88, 1.4, 2.06, label, baseLocalY);
+    };
+
+    const addWeightBench = (
+      parent: THREE.Object3D,
+      frame: OrientedFrame,
+      lx: number,
+      lz: number,
+      baseLocalY: number,
+      label: string
+    ): void => {
+      const bg = new THREE.Group();
+      bg.position.set(lx, 0, lz);
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 1.35), gymFrameMat);
+      spine.position.set(0, 0.34, 0);
+      const legFront = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.08), gymFrameMat);
+      legFront.position.set(0, 0.17, 0.52);
+      const legBack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 0.08), gymFrameMat);
+      legBack.position.set(0, 0.17, -0.52);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 1.24), gymLeatherMat);
+      pad.position.set(0, 0.44, 0);
+      const redTrim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 1.26), gymAccentRedMat);
+      redTrim.position.set(0, 0.395, 0);
+      bg.add(spine, legFront, legBack, pad, redTrim);
+      for (const rx of [-0.56, 0.56]) {
+        const upright = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.22, 0.08), gymFrameMat);
+        upright.position.set(rx, 0.61, -0.52);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.52), gymFrameMat);
+        foot.position.set(rx, 0.03, -0.44);
+        bg.add(upright, foot);
+      }
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.08, 10), gymChromeMat);
+      bar.rotation.z = Math.PI * 0.5;
+      bar.position.set(0, 1.12, -0.52);
+      bg.add(bar);
+      for (const side of [-1, 1] as const) {
+        const pOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.055, 16), gymRubberMat);
+        pOuter.rotation.z = Math.PI * 0.5;
+        pOuter.position.set(side * 0.82, 1.12, -0.52);
+        const pInner = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 16), gymAccentRedMat);
+        pInner.rotation.z = Math.PI * 0.5;
+        pInner.position.set(side * 0.9, 1.12, -0.52);
+        bg.add(pOuter, pInner);
+      }
+      parent.add(bg);
+      addOrientedCollider(frame, lx, lz, 2.1, 1.3, 1.4, label, baseLocalY);
+    };
+
+    const addDumbbellRack = (
+      parent: THREE.Object3D,
+      frame: OrientedFrame,
+      lx: number,
+      lz: number,
+      baseLocalY: number,
+      label: string
+    ): void => {
+      const dg = new THREE.Group();
+      dg.position.set(lx, 0, lz);
+      // Oriented along local Z axis so rack sits cleanly flush along the West edge
+      for (const sz of [-1.05, 1.05]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.84, 0.08), gymFrameMat);
+        leg.position.set(0, 0.42, sz);
+        dg.add(leg);
+      }
+      for (const [ry, rxOff] of [
+        [0.44, 0.1],
+        [0.78, -0.06],
+      ] as readonly [number, number][]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 2.28), gymFrameMat);
+        shelf.position.set(rxOff, ry, 0);
+        dg.add(shelf);
+        for (let k = 0; k < 5; k++) {
+          const dz = -0.84 + k * 0.42;
+          const r = 0.065 + k * 0.011;
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.24, 6), gymChromeMat);
+          handle.rotation.z = Math.PI * 0.5;
+          handle.position.set(rxOff, ry + r + 0.025, dz);
+          const headL = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.075, 6), gymRubberMat);
+          headL.rotation.z = Math.PI * 0.5;
+          headL.position.set(rxOff - 0.12, ry + r + 0.025, dz);
+          const headR = headL.clone();
+          headR.position.x = rxOff + 0.12;
+          dg.add(handle, headL, headR);
+        }
+      }
+      parent.add(dg);
+      addOrientedCollider(frame, lx, lz, 0.64, 1.0, 2.38, label, baseLocalY);
+    };
+
+    const addSquatRack = (
+      parent: THREE.Object3D,
+      frame: OrientedFrame,
+      lx: number,
+      lz: number,
+      baseLocalY: number,
+      label: string
+    ): void => {
+      const sq = new THREE.Group();
+      sq.position.set(lx, 0, lz);
+      for (const px of [-0.68, 0.68]) {
+        for (const pz of [-0.62, 0.62]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.085, 2.32, 0.085), gymFrameMat);
+          post.position.set(px, 1.16, pz);
+          sq.add(post);
+        }
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.08, 1.32), gymFrameMat);
+        botRail.position.set(px, 0.04, 0);
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.08, 1.32), gymFrameMat);
+        topRail.position.set(px, 2.28, 0);
+        const safety = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 1.24), gymAccentBlueMat);
+        safety.position.set(px, 0.88, 0);
+        sq.add(botRail, topRail, safety);
+      }
+      const pullup = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.36, 8), gymChromeMat);
+      pullup.rotation.z = Math.PI * 0.5;
+      pullup.position.set(0, 2.24, 0.62);
+      const rearCross = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.08), gymFrameMat);
+      rearCross.position.set(0, 2.28, -0.62);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.2, 10), gymChromeMat);
+      bar.rotation.z = Math.PI * 0.5;
+      bar.position.set(0, 1.46, 0.48);
+      sq.add(pullup, rearCross, bar);
+      for (const side of [-1, 1] as const) {
+        const plateB = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 16), gymAccentBlueMat);
+        plateB.rotation.z = Math.PI * 0.5;
+        plateB.position.set(side * 0.88, 1.46, 0.48);
+        const plateR = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 16), gymAccentRedMat);
+        plateR.rotation.z = Math.PI * 0.5;
+        plateR.position.set(side * 0.96, 1.46, 0.48);
+        sq.add(plateB, plateR);
+      }
+      parent.add(sq);
+      addOrientedCollider(frame, lx, lz, 2.24, 2.34, 1.42, label, baseLocalY);
+    };
+
+    const addUpperDiningTable = (
+      parent: THREE.Object3D,
+      frame: OrientedFrame,
+      chairs: DiningChairSpec[],
+      lx: number,
+      lz: number,
+      topMat: THREE.Material,
+      chairColors: readonly number[],
+      baseLocalY: number,
+      label: string
+    ): void => {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.045, 1.12), m.darkMetal);
+      trim.position.set(lx, 0.72, lz);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, 1.06), topMat);
+      top.position.set(lx, 0.765, lz);
+      top.receiveShadow = true;
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.72, 0.88), m.darkMetal);
+      legL.position.set(lx - 1.32, 0.36, lz);
+      const legR = legL.clone();
+      legR.position.x = lx + 1.32;
+      parent.add(trim, top, legL, legR);
+      addOrientedCollider(frame, lx, lz, 3.28, 0.9, 1.14, label, baseLocalY);
+      for (let c = 0; c < 3; c++) {
+        const cx = lx - 1.0 + c * 1.0;
+        chairs.push(
+          { x: cx, z: lz - 0.82, rotY: 0, colorHex: chairColors[c % chairColors.length] },
+          { x: cx, z: lz + 0.82, rotY: Math.PI, colorHex: chairColors[(c + 1) % chairColors.length] }
+        );
+      }
+    };
+
     const bs = REAL_BUILDINGS.find((b) => b.id === 1141643445);
     if (bs) {
       const y = 0.25;
-      const h = 4.95; // ceiling underside 5.20 < 5.4
-      const rotY = Math.atan2(0.341, 0.940); // local +Z points South-SE toward open entrance doorway
+      const firstFloorY = 5.15; // world y = 5.40 (matches terrain.ts & ghsHostels.ts)
+      const slabThick = 0.24;
+      const h = firstFloorY - slabThick; // ground ceiling underside 4.91
+      const upperCeilY = 9.94; // world y = 10.19 (just beneath exterior roof 10.22)
+      const rotY = Math.atan2(0.341, 0.940); // local +Z points South-SE toward open entrance
       const frame = makeOrientedFrame(-338.65, 195.45, y, rotY);
 
       registerInteriorPolyZone({
@@ -1900,126 +2908,251 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
       const lightTileTex = createTileFloorTexture('#f2ede4', '#e6dfd3', '#c8beb0', 10, 12);
       const lightTileMat = new THREE.MeshStandardMaterial({
         map: lightTileTex,
-        roughness: 0.26,
+        roughness: 0.24,
+        metalness: 0.05,
+      });
+      const slabTopTileTex = createTileFloorTexture('#f2ede4', '#e6dfd3', '#c8beb0', 1, 1);
+      const slabTopTileMat = new THREE.MeshStandardMaterial({
+        map: slabTopTileTex,
+        roughness: 0.24,
+        metalness: 0.05,
+      });
+      const brightWhiteCeilingMat = new THREE.MeshStandardMaterial({
+        color: 0xfbfaf7,
+        emissive: new THREE.Color(0xfff8ee),
+        emissiveIntensity: 0.44,
+        roughness: 0.7,
+        metalness: 0.02,
+      });
+      const coveAmberMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: new THREE.Color(0xf59e0b),
+        emissiveIntensity: 0.28,
+        roughness: 0.45,
+      });
+      const whiteFanMat = new THREE.MeshStandardMaterial({
+        color: 0xf4f4f2,
+        roughness: 0.4,
         metalness: 0.06,
       });
+      const whiteWallMat = new THREE.MeshStandardMaterial({
+        color: 0xfbfaf7,
+        emissive: new THREE.Color(0xfff8f0),
+        emissiveIntensity: 0.24,
+        roughness: 0.65,
+      });
+      const whiteStepMat = new THREE.MeshStandardMaterial({
+        color: 0xf6f5f2,
+        roughness: 0.34,
+        metalness: 0.05,
+      });
+      const railGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xe2f2fb,
+        transparent: true,
+        opacity: 0.3,
+        roughness: 0.1,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
       const floor = new THREE.Mesh(new THREE.BoxGeometry(41.2, 0.12, 51.8), lightTileMat);
       floor.position.set(0, -0.06, 0);
       floor.receiveShadow = true;
-      const ceiling = new THREE.Mesh(new THREE.BoxGeometry(41.2, 0.16, 51.8), m.creamCeiling);
-      ceiling.position.set(0, h + 0.08, 0);
-      ceiling.receiveShadow = true;
-      g.add(floor, ceiling);
+      g.add(floor);
 
-      // Rear buffet wall liner & maroon wainscot skirting only — sides stay OPEN-AIR!
-      const maroonTrimMat = new THREE.MeshStandardMaterial({ color: 0x6b1d22, roughness: 0.58 });
-      const rearLiner = new THREE.Mesh(new THREE.PlaneGeometry(40.8, h), m.whitePlaster);
+      // 4-part walkable 1st-floor slab at localY = 5.15 (thickness 0.24, bright white underside 4.91)
+      // Punches a 100% OPEN STAIRWELL CUTOUT at lx ∈ [13.0, 16.6], lz ∈ [-20.0, -7.0]
+      const bsTileW = 41.2 / 10;
+      const bsTileD = 51.8 / 12;
+      addCutoutSlabPart(g, -20.6, 13.0, -25.9, 25.9, firstFloorY, slabThick, -20.6, -25.9, bsTileW, bsTileD, 1, 1, slabTopTileMat, brightWhiteCeilingMat, whiteWallMat);
+      addCutoutSlabPart(g, 16.6, 20.6, -25.9, 25.9, firstFloorY, slabThick, -20.6, -25.9, bsTileW, bsTileD, 1, 1, slabTopTileMat, brightWhiteCeilingMat, whiteWallMat);
+      addCutoutSlabPart(g, 13.0, 16.6, -25.9, -20.0, firstFloorY, slabThick, -20.6, -25.9, bsTileW, bsTileD, 1, 1, slabTopTileMat, brightWhiteCeilingMat, whiteWallMat);
+      addCutoutSlabPart(g, 13.0, 16.6, -7.0, 25.9, firstFloorY, slabThick, -20.6, -25.9, bsTileW, bsTileD, 1, 1, slabTopTileMat, brightWhiteCeilingMat, whiteWallMat);
+
+      // Warm orange-yellow glowing perimeter cove soffit band along upper ground ceiling edges
+      const coveRear = new THREE.Mesh(new THREE.BoxGeometry(40.8, 0.48, 0.28), coveAmberMat);
+      coveRear.position.set(0, h - 0.34, -25.45);
+      const coveFront = new THREE.Mesh(new THREE.BoxGeometry(40.8, 0.48, 0.28), coveAmberMat);
+      coveFront.position.set(0, h - 0.34, 25.45);
+      const coveWest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.48, 51.0), coveAmberMat);
+      coveWest.position.set(-20.2, h - 0.34, 0);
+      const coveEast = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.48, 51.0), coveAmberMat);
+      coveEast.position.set(20.2, h - 0.34, 0);
+      g.add(coveRear, coveFront, coveWest, coveEast);
+
+      // Bright white rear buffet wall liner + maroon wainscot skirting — sides stay OPEN-AIR!
+      const maroonTrimMat = new THREE.MeshStandardMaterial({ color: 0x6b1d22, roughness: 0.56 });
+      const rearLiner = new THREE.Mesh(new THREE.PlaneGeometry(40.8, h), whiteWallMat);
       rearLiner.position.set(0, h * 0.5, -25.6);
-      const rearSkirt = new THREE.Mesh(new THREE.PlaneGeometry(40.8, 0.95), maroonTrimMat);
-      rearSkirt.position.set(0, 0.475, -25.56);
+      const rearSkirt = new THREE.Mesh(new THREE.PlaneGeometry(40.8, 0.92), maroonTrimMat);
+      rearSkirt.position.set(0, 0.46, -25.56);
       g.add(rearLiner, rearSkirt);
 
-      // Internal staircase leading up to 1st-floor enclosed Gym (NE corner)
-      for (let s = 0; s < 14; s++) {
-        const sh = ((s + 1) / 14) * h;
-        const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, sh, 0.52), m.sandstoneLight);
-        step.position.set(17.4, sh * 0.5, -16.5 - s * 0.54);
-        g.add(step);
-      }
-      addSignBoard(g, '↑ 1ST FLOOR: GYM', 'ENCLOSED FITNESS STUDIO', 3.4, 0.72, 17.4, 3.65, -15.8, 0, {
-        bg: '#4b151b',
-        accent: '#facc15',
-        doubleSided: true,
+      // Hero "Nourish." Mural (18.0m × 4.0m) mounted along bright white rear wall
+      const nourishTex = createBlueSpringNourishMuralTexture();
+      const nourishMat = new THREE.MeshStandardMaterial({
+        map: nourishTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: nourishTex,
+        emissiveIntensity: 0.26,
+        roughness: 0.58,
       });
+      const nourishPlane = new THREE.Mesh(new THREE.PlaneGeometry(18.0, 4.0), nourishMat);
+      nourishPlane.position.set(-6.0, 2.36, -25.45);
+      g.add(nourishPlane);
 
-      // Recessed LED panels & ceiling fans
-      for (const lz of [-18, -6, 6, 18]) {
-        for (const lx of [-13.5, 0, 13.5]) {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.06, 1.05), m.fluorescent);
-          panel.position.set(lx, h - 0.05, lz);
+      // Flush white LED ground ceiling panels (skipping open stairwell cutout)
+      for (const lz of [-20, -10, 0, 10, 20]) {
+        for (const lx of [-15.0, -5.0, 5.0, 15.0]) {
+          if (lx === 15.0 && (lz === -10 || lz === -20)) continue;
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 1.12), m.fluorescent);
+          panel.position.set(lx, h - 0.04, lz);
           g.add(panel);
         }
       }
-      for (const lz of [-14, -4, 6, 16]) {
-        for (const lx of [-14.2, 14.2]) {
-          addCeilingFan(g, lx, h, lz, m.darkMetal);
+
+      // WHITE ground ceiling fans clear of Warli medallions & open stairwell
+      for (const lz of [-17.0, -5.0, 8.0, 20.0]) {
+        for (const lx of [-14.8, 0, 14.8]) {
+          if (lx === 14.8 && lz === -17.0) continue;
+          addCeilingFan(g, lx, h, lz, whiteFanMat);
         }
       }
 
-      // 6 maroon round columns with Warli folk-art wrap + circular Warli ceiling medallions (r = 2.6m)
+      // 6 massive maroon Warli columns (r = 0.62m) crowned with r = 3.2m Warli medallions
+      const warliColTex = createWarliColumnTexture();
       const warliColMat = new THREE.MeshStandardMaterial({
-        map: createWarliColumnTexture(),
-        roughness: 0.62,
+        map: warliColTex,
+        emissive: new THREE.Color(0x6b1d22),
+        emissiveMap: warliColTex,
+        emissiveIntensity: 0.16,
+        roughness: 0.58,
         metalness: 0.04,
       });
+      const warliMedTex = createWarliMedallionTexture();
       const warliMedMat = new THREE.MeshStandardMaterial({
-        map: createWarliMedallionTexture(),
-        roughness: 0.58,
+        map: warliMedTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: warliMedTex,
+        emissiveIntensity: 0.2,
+        roughness: 0.54,
         metalness: 0.04,
       });
       const medMaterials = [maroonTrimMat, warliMedMat, warliMedMat];
       for (const lx of [-8.2, 8.2]) {
         for (const lz of [-11.5, 1.5, 14.5]) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.5, h, 18), warliColMat);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, h, 22), warliColMat);
           col.position.set(lx, h * 0.5, lz);
-          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.3, 18), maroonTrimMat);
+          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.3, 22), maroonTrimMat);
           plinth.position.set(lx, 0.15, lz);
-          const medallion = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.14, 32), medMaterials);
-          medallion.position.set(lx, h - 0.09, lz);
-          g.add(col, plinth, medallion);
-          addOrientedCollider(frame, lx, lz, 1.0, h, 1.0, 'Blue Spring Column');
+          const outerCollar = new THREE.Mesh(
+            new THREE.CylinderGeometry(3.48, 3.38, 0.18, 36),
+            brightWhiteCeilingMat
+          );
+          outerCollar.position.set(lx, h - 0.09, lz);
+          const medallion = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.14, 36), medMaterials);
+          medallion.position.set(lx, h - 0.13, lz);
+          g.add(col, plinth, outerCollar, medallion);
+          addOrientedCollider(frame, lx, lz, 1.28, h, 1.28, 'Blue Spring Column');
         }
       }
 
-      // 4 long rows of bright yellow dining tables keeping central 6.4m+ aisle completely open
+      // Walkable Right-Side Bright-White Staircase straight to FULL Open-Air 1st Floor
+      // Stair: 24 steps, lx ∈ [13.0, 16.6], lz = -7.0 → -20.0, localY = 0 → 5.15 (matches terrain.ts!)
+      const bsSteps = 24;
+      const bsZStart = -7.0;
+      const bsZEnd = -20.0;
+      const bsSpanZ = bsZStart - bsZEnd; // 13.0
+      const bsStepD = bsSpanZ / bsSteps;
+      for (let s = 0; s < bsSteps; s++) {
+        const sh = ((s + 1) / bsSteps) * firstFloorY;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(3.6, sh, bsStepD + 0.02), whiteStepMat);
+        step.position.set(14.8, sh * 0.5, bsZStart - (s + 0.5) * bsStepD);
+        step.receiveShadow = true;
+        g.add(step);
+      }
+
+      // Brushed stainless-steel double handrails along BOTH sides of the white staircase
+      const bsSlopeLen = Math.hypot(bsSpanZ, firstFloorY);
+      const bsSlopeAng = Math.atan2(firstFloorY, bsSpanZ);
+      for (const rx of [13.08, 16.52]) {
+        for (const hOff of [0.56, 0.96]) {
+          const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, bsSlopeLen + 0.2, 8), steelMat);
+          rail.position.set(rx, firstFloorY * 0.5 + hOff, (bsZStart + bsZEnd) * 0.5);
+          rail.rotation.x = Math.PI * 0.5 + bsSlopeAng;
+          g.add(rail);
+        }
+        for (let p = 0; p <= 5; p++) {
+          const t = p / 5;
+          const pz = bsZStart - t * bsSpanZ;
+          const py = t * firstFloorY;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.98, 6), steelMat);
+          post.position.set(rx, py + 0.49, pz);
+          g.add(post);
+        }
+      }
+      addOrientedWallSegment(frame, 12.98, -20.0, 12.98, -7.0, 0.08, 6.2, 'BS Stair West Rail', 0);
+      addOrientedWallSegment(frame, 16.62, -20.0, 16.62, -7.0, 0.08, 6.2, 'BS Stair East Rail', 0);
+
+      // 1st-floor stairwell drop guardrails (West, East, South — top landing lz = -20.0 stays 100% OPEN!)
+      addDropGuardRail(g, frame, 13.0, -20.0, 13.0, -7.0, firstFloorY, steelMat, railGlassMat, 'BS Stairwell Guard West');
+      addDropGuardRail(g, frame, 16.6, -20.0, 16.6, -7.0, firstFloorY, steelMat, railGlassMat, 'BS Stairwell Guard East');
+      addDropGuardRail(g, frame, 13.0, -7.0, 16.6, -7.0, firstFloorY, steelMat, railGlassMat, 'BS Stairwell Guard South');
+
+      addSignBoard(
+        g,
+        '↑ 1ST FLOOR: OPEN-AIR GYM & DINING',
+        'FITNESS STUDIO • UPPER TERRACE',
+        4.6,
+        0.72,
+        14.8,
+        3.85,
+        -6.75,
+        0,
+        { bg: '#4b151b', accent: '#facc15', doubleSided: true }
+      );
+
+      // Wall-to-wall 6 columns × 3 rows of bright yellow tables (keeping 4m+ central aisle & right stair clear)
       const yellowTableMat = new THREE.MeshStandardMaterial({
         color: 0xfacc15,
-        roughness: 0.38,
+        roughness: 0.36,
         metalness: 0.06,
       });
       const bsChairs: DiningChairSpec[] = [];
-      const bsPalette = [0x16a34a, 0xf97316, 0x1e293b];
-      const rowXs: readonly number[] = [-14.8, -5.0, 5.0, 14.8];
-      const segZs: readonly number[] = [-9.5, 1.5, 12.5];
-      let chairSeed = 0;
+      const rowXs: readonly number[] = [-16.0, -10.2, -4.4, 4.4, 10.2, 16.0];
+      const segZs: readonly number[] = [-10.5, 1.5, 13.5];
+      const rowColors: readonly number[] = [0x4ade80, 0xf97316, 0x1f2937, 0x4ade80, 0xf97316, 0x1f2937];
 
-      for (const rx of rowXs) {
+      for (let ri = 0; ri < rowXs.length; ri++) {
+        const rx = rowXs[ri];
+        const cHex = rowColors[ri];
         for (const sz of segZs) {
-          const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.07, 7.8), yellowTableMat);
+          // Keep right-side staircase entrance completely unobstructed
+          if (rx === 16.0 && sz === -10.5) continue;
+
+          const top = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 7.4), yellowTableMat);
           top.position.set(rx, 0.76, sz);
           top.receiveShadow = true;
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 7.2), m.darkMetal);
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 6.8), m.darkMetal);
           beam.position.set(rx, 0.69, sz);
           g.add(top, beam);
-          for (const legZ of [-3.3, 0, 3.3]) {
-            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.08), m.darkMetal);
+          for (const legZ of [-3.1, 0, 3.1]) {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.72, 0.08), m.darkMetal);
             leg.position.set(rx, 0.36, sz + legZ);
             g.add(leg);
           }
-          addOrientedCollider(frame, rx, sz, 1.24, 0.9, 7.85, 'Blue Spring Table');
+          addOrientedCollider(frame, rx, sz, 1.2, 0.9, 7.46, 'Blue Spring Table');
 
           for (let c = 0; c < 6; c++) {
-            const cz = sz - 3.0 + c * 1.2;
-            bsChairs.push({
-              x: rx - 0.88,
-              z: cz,
-              rotY: Math.PI * 0.5,
-              colorHex: bsPalette[chairSeed % bsPalette.length],
-            });
-            chairSeed++;
-            bsChairs.push({
-              x: rx + 0.88,
-              z: cz,
-              rotY: -Math.PI * 0.5,
-              colorHex: bsPalette[chairSeed % bsPalette.length],
-            });
-            chairSeed++;
+            const cz = sz - 2.9 + c * 1.16;
+            bsChairs.push({ x: rx - 0.86, z: cz, rotY: Math.PI * 0.5, colorHex: cHex });
+            bsChairs.push({ x: rx + 0.86, z: cz, rotY: -Math.PI * 0.5, colorHex: cHex });
           }
         }
       }
       addInstancedDiningChairs(g, bsChairs, m.darkMetal);
 
-      // Stainless-steel rear serving counters & sneeze-guards along -Z wall
+      // Stainless-steel rear serving counters shifted left/center (clear of right-side staircase)
       const sneezeMat = new THREE.MeshStandardMaterial({
         color: 0xdff2fa,
         transparent: true,
@@ -2027,60 +3160,114 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
         roughness: 0.1,
         side: THREE.DoubleSide,
       });
-      for (const cx of [-11.0, 0.0, 11.0]) {
-        const counter = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.95, 1.3), steelMat);
+      for (const cx of [-13.4, -4.0, 5.4]) {
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.95, 1.3), steelMat);
         counter.position.set(cx, 0.475, -22.2);
-        const sneeze = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.44, 0.07), sneezeMat);
+        const sneeze = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.44, 0.07), sneezeMat);
         sneeze.position.set(cx, 1.17, -21.58);
         g.add(counter, sneeze);
-        addOrientedCollider(frame, cx, -22.2, 9.05, 1.3, 1.36, 'Blue Spring Buffet Counter');
+        addOrientedCollider(frame, cx, -22.2, 7.85, 1.3, 1.36, 'Blue Spring Buffet Counter');
 
-        for (let t = 0; t < 5; t++) {
+        for (let t = 0; t < 4; t++) {
           const tray = new THREE.Mesh(
-            new THREE.BoxGeometry(1.15, 0.08, 0.7),
+            new THREE.BoxGeometry(1.2, 0.08, 0.7),
             t % 2 === 0 ? yellowChairMat : orangeChairMat
           );
-          tray.position.set(cx - 3.2 + t * 1.6, 0.99, -22.2);
+          tray.position.set(cx - 2.4 + t * 1.6, 0.99, -22.2);
           g.add(tray);
         }
       }
 
-      addSignBoard(
-        g,
-        'BLUE SPRING MESS',
-        'BREAKFAST • LUNCH • HI-TEA • DINNER',
-        8.6,
-        1.45,
-        0,
-        3.9,
-        -25.4,
-        0,
-        { bg: '#6b1d22', accent: '#facc15' }
-      );
-      addSignBoard(
-        g,
-        'BLUE SPRING MESS & GYM',
-        'GHS CENTRAL DINING HALL',
-        6.8,
-        1.25,
-        0,
-        3.95,
-        24.6,
-        0,
-        { bg: '#6b1d22', accent: '#fbbf24' }
-      );
-
-      // 3 interior PointLights
-      const bsLight1 = new THREE.PointLight(0xfff4e0, 2.2, 42, 1.2);
-      bsLight1.position.set(0, 4.2, -13);
-      const bsLight2 = new THREE.PointLight(0xfff4e0, 2.0, 40, 1.2);
-      bsLight2.position.set(-10, 4.2, 6);
-      const bsLight3 = new THREE.PointLight(0xfff4e0, 2.0, 40, 1.2);
-      bsLight3.position.set(10, 4.2, 6);
+      // 3 bright ground interior PointLights (localY = 4.15)
+      const bsLight1 = new THREE.PointLight(0xfff6e8, 2.4, 44, 1.15);
+      bsLight1.position.set(0, 4.15, -13);
+      const bsLight2 = new THREE.PointLight(0xfff6e8, 2.3, 42, 1.15);
+      bsLight2.position.set(-10, 4.15, 6);
+      const bsLight3 = new THREE.PointLight(0xfff6e8, 2.3, 42, 1.15);
+      bsLight3.position.set(10, 4.15, 6);
       g.add(bsLight1, bsLight2, bsLight3);
 
-      // Interactable near center buffet counter
-      const [ix, iz] = toWorld(frame, 0, -19.2);
+      // -------------------------------------------------------------------
+      // FULL OPEN-AIR 1ST FLOOR (localY = 5.15, ceiling underside = 9.94)
+      // -------------------------------------------------------------------
+      const bsUpperCeiling = new THREE.Mesh(new THREE.BoxGeometry(41.2, 0.02, 51.8), brightWhiteCeilingMat);
+      bsUpperCeiling.position.set(0, upperCeilY + 0.01, 0);
+      bsUpperCeiling.receiveShadow = true;
+      g.add(bsUpperCeiling);
+
+      for (const lz of [-20, -10, 0, 10, 20]) {
+        for (const lx of [-15.0, -5.0, 5.0, 15.0]) {
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 1.12), m.fluorescent);
+          panel.position.set(lx, upperCeilY - 0.03, lz);
+          g.add(panel);
+        }
+      }
+      for (const lz of [-17.0, -5.0, 8.0, 20.0]) {
+        for (const lx of [-14.8, 0, 14.8]) {
+          addCeilingFan(g, lx, upperCeilY, lz, whiteFanMat);
+        }
+      }
+
+      // Upper bright rear wall liner (lz = -25.6, localY = 5.15..9.95)
+      const upperRearH = upperCeilY - firstFloorY;
+      const upperRearLiner = new THREE.Mesh(new THREE.PlaneGeometry(40.8, upperRearH), whiteWallMat);
+      upperRearLiner.position.set(0, firstFloorY + upperRearH * 0.5, -25.6);
+      const upperRearSkirt = new THREE.Mesh(new THREE.PlaneGeometry(40.8, 0.72), maroonTrimMat);
+      upperRearSkirt.position.set(0, firstFloorY + 0.36, -25.56);
+      g.add(upperRearLiner, upperRearSkirt);
+
+      const upperG = new THREE.Group();
+      upperG.name = 'BlueSpringUpperOpenFloor';
+      upperG.position.y = firstFloorY;
+      g.add(upperG);
+
+      // East/Center Upper Dining: 6 bright yellow dining tables w/ green/orange/black chairs
+      const upperDiningChairs: DiningChairSpec[] = [];
+      const bsUpperColors: readonly number[] = [0x4ade80, 0xf97316, 0x1f2937];
+      for (const ux of [4.2, 12.8]) {
+        for (const uz of [1.5, 10.0, 18.5]) {
+          addUpperDiningTable(upperG, frame, upperDiningChairs, ux, uz, yellowTableMat, bsUpperColors, firstFloorY, 'BS Upper Dining Table');
+        }
+      }
+      addInstancedDiningChairs(upperG, upperDiningChairs, m.darkMetal);
+
+      // West Open-Air Fitness Studio / Gym (lx ∈ [-18.5, -3.5])
+      const bsGymMat = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.04, 22.0), gymRubberMat);
+      bsGymMat.position.set(-11.0, 0.02, -9.0);
+      bsGymMat.receiveShadow = true;
+      upperG.add(bsGymMat);
+
+      for (const tx of [-16.2, -13.6, -11.0, -8.4]) {
+        addTreadmill(upperG, frame, tx, -1.8, firstFloorY, 'Blue Spring Treadmill');
+      }
+      for (const bx of [-15.5, -11.0, -6.5]) {
+        addWeightBench(upperG, frame, bx, -10.5, firstFloorY, 'Blue Spring Weight Bench');
+      }
+      addDumbbellRack(upperG, frame, -17.4, -16.0, firstFloorY, 'Blue Spring Dumbbell Rack');
+      addSquatRack(upperG, frame, -7.0, -17.2, firstFloorY, 'Blue Spring Squat Rack');
+
+      addSignBoard(
+        upperG,
+        'BLUE SPRING FITNESS STUDIO',
+        'OPEN-AIR GYM • CARDIO • STRENGTH • YOGA',
+        12.4,
+        1.75,
+        -11.0,
+        3.1,
+        -25.45,
+        0,
+        { bg: '#18181b', fg: '#fef08a', accent: '#f4c430', glow: true }
+      );
+
+      // 2 bright upper-level PointLights (gym + open dining terrace)
+      const bsUpLight1 = new THREE.PointLight(0xf0f7ff, 2.5, 42, 1.15);
+      bsUpLight1.position.set(-11.0, 4.1, -10.0);
+      const bsUpLight2 = new THREE.PointLight(0xfff6e8, 2.4, 42, 1.15);
+      bsUpLight2.position.set(8.5, 4.1, 10.0);
+      upperG.add(bsUpLight1, bsUpLight2);
+
+      // Interactable near center buffet counter (ground)
+      const [ix, iz] = toWorld(frame, -4.0, -19.2);
       interactables.push({
         id: 'blue-spring-meal',
         label: 'Grab Blue Spring Mess Meal',
@@ -2097,19 +3284,40 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
         },
       });
 
+      // Interactable inside Blue Spring Open-Air Fitness Studio (1st floor)
+      const [gx, gz] = toWorld(frame, -11.0, -7.0);
+      interactables.push({
+        id: 'blue-spring-gym',
+        label: 'Workout at Blue Spring Gym',
+        position: { x: gx, y: y + firstFloorY, z: gz },
+        radius: 6.0,
+        onInteract: (ctx) => {
+          ctx.playChime(true);
+          ctx.grantSpeedBoost(25, 'Blue Spring Gym Pump');
+          ctx.showToast(
+            'Blue Spring Fitness Studio',
+            'Open-Air Workout Complete!',
+            'Fresh breeze, heavy sets & cardio — +25s speed boost active!'
+          );
+        },
+      });
+
       root.add(g);
     }
-  }
 
-  // =========================================================================
-  // 8. BLUE DOVE MESS & GYM DINING HALL (REAL_BUILDINGS id === 1356153775)
-  //    Coral floral columns + red ceiling lattice + peacock mural + yellow chairs
-  // =========================================================================
-  {
+    // =========================================================================
+    // 8. BLUE DOVE MESS & GYM DINING HALL (REAL_BUILDINGS id === 1356153775)
+    //    Ground: red arabesque lattice ceiling + diamond floor + peacock mural +
+    //    coral stencil columns & TVs + yellow armchairs + open stairwell cutout
+    //    1st Floor (localY = 5.15): FULL open-air terrace with Fitness Studio & dining
+    // =========================================================================
     const bd = REAL_BUILDINGS.find((b) => b.id === 1356153775);
     if (bd) {
       const y = 0.25;
-      const h = 4.95;
+      const firstFloorY = 5.15; // world y = 5.40 (matches terrain.ts & ghsHostels.ts)
+      const slabThick = 0.24;
+      const h = firstFloorY - slabThick; // ground ceiling underside 4.91
+      const upperCeilY = 9.94; // world y = 10.19 (just beneath exterior roof 10.22)
       const rotY = Math.atan2(0.937, -0.350); // local +Z points East toward ramp entrance
       const frame = makeOrientedFrame(-318.1, 289.1, y, rotY);
 
@@ -2125,83 +3333,124 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
       g.position.set(frame.cx, y, frame.cz);
       g.rotation.y = rotY;
 
-      // Cream/gray checkerboard tile floor & bright white ceiling
-      const bdTileTex = createTileFloorTexture('#f2ede4', '#d8d4cc', '#b8b2a8', 12, 7);
-      const bdTileMat = new THREE.MeshStandardMaterial({
-        map: bdTileTex,
-        roughness: 0.26,
-        metalness: 0.06,
+      // Diagonal warm beige/tan diamond tile floor + bright white red-arabesque lattice ceiling
+      const bdFloorTex = createBlueDoveDiamondFloorTexture(12, 7);
+      const bdFloorMat = new THREE.MeshStandardMaterial({
+        map: bdFloorTex,
+        roughness: 0.24,
+        metalness: 0.05,
       });
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(49.0, 0.12, 27.2), bdTileMat);
-      floor.position.set(0, -0.06, 0);
-      floor.receiveShadow = true;
-      const ceiling = new THREE.Mesh(new THREE.BoxGeometry(49.0, 0.16, 27.2), m.creamCeiling);
-      ceiling.position.set(0, h + 0.08, 0);
-      ceiling.receiveShadow = true;
-      g.add(floor, ceiling);
-
-      // Rear mural wall liner only — sides stay OPEN-AIR!
-      const coralMat = new THREE.MeshStandardMaterial({ color: 0xd95b43, roughness: 0.56 });
-      const redLatticeMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5 });
-      const rearLiner = new THREE.Mesh(new THREE.PlaneGeometry(48.6, h), m.whitePlaster);
-      rearLiner.position.set(0, h * 0.5, -13.25);
-      g.add(rearLiner);
-
-      // Internal staircase leading up to 1st-floor enclosed Gym (corner by rear mural)
-      for (let s = 0; s < 14; s++) {
-        const sh = ((s + 1) / 14) * h;
-        const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, sh, 0.52), m.sandstoneLight);
-        step.position.set(17.2, sh * 0.5, -4.5 - s * 0.54);
-        g.add(step);
-      }
-      addSignBoard(g, '↑ 1ST FLOOR: GYM', 'ENCLOSED FITNESS STUDIO', 3.4, 0.72, 17.2, 3.65, -3.9, 0, {
-        bg: '#7f1d1d',
-        accent: '#facc15',
-        doubleSided: true,
+      const bdSlabTopTex = createBlueDoveDiamondFloorTexture(1, 1);
+      const bdSlabTopMat = new THREE.MeshStandardMaterial({
+        map: bdSlabTopTex,
+        roughness: 0.24,
+        metalness: 0.05,
       });
-
-      // Subtle red geometric ceiling lattice strips + LED panels + fans
-      for (const lz of [-9.5, -3.2, 3.2, 9.5]) {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(46.0, 0.12, 0.22), redLatticeMat);
-        beam.position.set(0, h - 0.07, lz);
-        g.add(beam);
-      }
-      for (const lx of [-18, -9, 0, 9, 18]) {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 25.0), redLatticeMat);
-        beam.position.set(lx, h - 0.07, 0);
-        g.add(beam);
-      }
-      for (const lz of [-6.4, 6.4]) {
-        for (const lx of [-13.5, -4.5, 4.5, 13.5]) {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.95), m.fluorescent);
-          panel.position.set(lx, h - 0.05, lz);
-          g.add(panel);
-          addCeilingFan(g, lx, h - 0.04, lz === -6.4 ? -9.5 : 9.5, m.darkMetal);
-        }
-      }
-
-      // Large peacock garden wall mural (14m × 3.8m) centered on rear -Z wall
-      const muralMat = new THREE.MeshStandardMaterial({
-        map: createPeacockMuralTexture(),
+      const bdLatticeTex = createBlueDoveCeilingLatticeTexture(1, 1);
+      const bdCeilingMat = new THREE.MeshStandardMaterial({
+        map: bdLatticeTex,
+        emissive: new THREE.Color(0xfff8f0),
+        emissiveMap: bdLatticeTex,
+        emissiveIntensity: 0.44,
         roughness: 0.68,
         metalness: 0.02,
       });
-      const muralFrame = new THREE.Mesh(new THREE.BoxGeometry(14.5, 4.15, 0.1), m.wood);
-      muralFrame.position.set(0, 2.65, -13.18);
-      const muralPlane = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 3.8), muralMat);
-      muralPlane.position.set(0, 2.65, -13.11);
+      const brightWhiteCeilingMat = new THREE.MeshStandardMaterial({
+        color: 0xfbfaf7,
+        emissive: new THREE.Color(0xfff8ee),
+        emissiveIntensity: 0.42,
+        roughness: 0.68,
+      });
+      const woodFanMat = new THREE.MeshStandardMaterial({
+        color: 0x5c3a21,
+        roughness: 0.48,
+        metalness: 0.08,
+      });
+      const coralMat = new THREE.MeshStandardMaterial({ color: 0xd95b43, roughness: 0.54 });
+      const graniteCreamMat = new THREE.MeshStandardMaterial({ color: 0xf2e9da, roughness: 0.32 });
+      const walnutTrimMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.48 });
+      const whiteEdgeMat = new THREE.MeshStandardMaterial({
+        color: 0xfbfaf7,
+        emissive: new THREE.Color(0xfff8f0),
+        emissiveIntensity: 0.22,
+        roughness: 0.68,
+      });
+      const railGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xe2f2fb,
+        transparent: true,
+        opacity: 0.3,
+        roughness: 0.1,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(49.0, 0.12, 27.2), bdFloorMat);
+      floor.position.set(0, -0.06, 0);
+      floor.receiveShadow = true;
+      g.add(floor);
+
+      // 4-part walkable 1st-floor slab at localY = 5.15 (thickness 0.24, lattice ceiling underside 4.91)
+      // Punches a 100% OPEN STAIRWELL CUTOUT at lx ∈ [14.6, 18.0], lz ∈ [-12.6, -1.6]
+      const bdTileW = 49.0 / 12;
+      const bdTileD = 27.2 / 7;
+      const bdLatW = 49.0 / 7;
+      const bdLatD = 27.2 / 4;
+      addCutoutSlabPart(g, -24.5, 14.6, -13.6, 13.6, firstFloorY, slabThick, -24.5, -13.6, bdTileW, bdTileD, bdLatW, bdLatD, bdSlabTopMat, bdCeilingMat, whiteEdgeMat);
+      addCutoutSlabPart(g, 18.0, 24.5, -13.6, 13.6, firstFloorY, slabThick, -24.5, -13.6, bdTileW, bdTileD, bdLatW, bdLatD, bdSlabTopMat, bdCeilingMat, whiteEdgeMat);
+      addCutoutSlabPart(g, 14.6, 18.0, -13.6, -12.6, firstFloorY, slabThick, -24.5, -13.6, bdTileW, bdTileD, bdLatW, bdLatD, bdSlabTopMat, bdCeilingMat, whiteEdgeMat);
+      addCutoutSlabPart(g, 14.6, 18.0, -1.6, 13.6, firstFloorY, slabThick, -24.5, -13.6, bdTileW, bdTileD, bdLatW, bdLatD, bdSlabTopMat, bdCeilingMat, whiteEdgeMat);
+
+      // Rear mural wall liner only — sides stay OPEN-AIR!
+      const rearLiner = new THREE.Mesh(new THREE.PlaneGeometry(48.6, h), whiteEdgeMat);
+      rearLiner.position.set(0, h * 0.5, -13.25);
+      g.add(rearLiner);
+
+      // Bright circular recessed white LED ceiling downlights & warm wood-brown ceiling fans (ground)
+      const downlightGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.05, 16);
+      for (const lz of [-8.8, -2.6, 3.2, 8.8]) {
+        for (const lx of [-18.5, -9.5, 0, 9.5, 18.5]) {
+          const light = new THREE.Mesh(downlightGeo, m.fluorescent);
+          light.position.set(lx, h - 0.03, lz);
+          g.add(light);
+        }
+      }
+      for (const lz of [-9.0, 9.0]) {
+        for (const lx of [-14.0, -4.5, 4.5, 14.0]) {
+          if (lx === 14.0 && lz === -9.0) continue; // clear Gym staircase cutout
+          addCeilingFan(g, lx, h - 0.02, lz, woodFanMat);
+        }
+      }
+
+      // Centerpiece Peacock Garden Mural (16.8m × 4.2m) framed in sleek dark walnut trim
+      const peacockTex = createPeacockMuralTexture();
+      const muralMat = new THREE.MeshStandardMaterial({
+        map: peacockTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: peacockTex,
+        emissiveIntensity: 0.26,
+        roughness: 0.62,
+        metalness: 0.02,
+      });
+      const muralFrame = new THREE.Mesh(new THREE.BoxGeometry(17.3, 4.56, 0.12), walnutTrimMat);
+      muralFrame.position.set(0, 2.55, -13.23);
+      const muralPlane = new THREE.Mesh(new THREE.PlaneGeometry(16.8, 4.2), muralMat);
+      muralPlane.position.set(0, 2.55, -13.15);
       g.add(muralFrame, muralPlane);
 
-      // 6 coral round columns with Blue Dove stencil wrap, coral circular medallions & dual TV screens
+      // 6 thick coral-orange stencil columns (r = 0.62m), medallions & dual TVs
+      const bdColTex = createBlueDoveColumnTexture();
       const bdColMat = new THREE.MeshStandardMaterial({
-        map: createBlueDoveColumnTexture(),
-        roughness: 0.6,
+        map: bdColTex,
+        emissive: new THREE.Color(0xd95b43),
+        emissiveMap: bdColTex,
+        emissiveIntensity: 0.14,
+        roughness: 0.56,
         metalness: 0.04,
       });
       const tvScreenMat = new THREE.MeshStandardMaterial({
         color: 0x0b1628,
         emissive: new THREE.Color(0x1d4ed8),
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.36,
         roughness: 0.18,
       });
       const bdCols: readonly [number, number][] = [
@@ -2213,62 +3462,119 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
         [13.5, 4.8],
       ];
       for (const [lx, lz] of bdCols) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, h, 18), bdColMat);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, h, 22), bdColMat);
         col.position.set(lx, h * 0.5, lz);
-        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.28, 18), m.creamCeiling);
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.28, 22), graniteCreamMat);
         plinth.position.set(lx, 0.14, lz);
-        const medOuter = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.05, 0.14, 28), coralMat);
-        medOuter.position.set(lx, h - 0.09, lz);
-        const medInner = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.16, 28), m.creamCeiling);
+        // Trim capital ring on East-rear column next to open stairwell cutout so it never intrudes into the void
+        const medR = lx === 13.5 && lz === -4.8 ? 1.05 : 2.4;
+        const medOuter = new THREE.Mesh(new THREE.CylinderGeometry(medR, medR, 0.14, 32), coralMat);
+        medOuter.position.set(lx, h - 0.08, lz);
+        const medInner = new THREE.Mesh(new THREE.CylinderGeometry(medR * 0.85, medR * 0.85, 0.17, 32), brightWhiteCeilingMat);
         medInner.position.set(lx, h - 0.11, lz);
         g.add(col, plinth, medOuter, medInner);
-        addOrientedCollider(frame, lx, lz, 0.96, h, 0.96, 'Blue Dove Column');
+        addOrientedCollider(frame, lx, lz, 1.28, h, 1.28, 'Blue Dove Column');
 
-        // Dual angled black flat-screen TV monitors mounted on columns
-        for (const side of [-1, 1]) {
+        for (const faceZ of [-1, 1]) {
           const tvG = new THREE.Group();
-          tvG.position.set(lx + side * 0.58, 3.05, lz + 0.15);
-          tvG.rotation.y = side * 0.62;
-          const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.7, 0.07), m.darkMetal);
-          const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.58), tvScreenMat);
+          tvG.position.set(lx, 3.15, lz + faceZ * 0.7);
+          tvG.rotation.y = faceZ === 1 ? 0 : Math.PI;
+          const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.84, 0.07), m.darkMetal);
+          const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.72), tvScreenMat);
           screen.position.z = 0.04;
           tvG.add(bezel, screen);
           g.add(tvG);
         }
       }
 
-      // Cream-top dining tables + InstancedMesh bright yellow chairs keeping central 6.2m+ aisle open
+      // Walkable Right-Rear Cream-Granite Staircase straight to FULL Open-Air 1st Floor
+      // Stair: 24 steps, lx ∈ [14.6, 18.0], lz = -1.6 → -12.6, localY = 0 → 5.15 (matches terrain.ts!)
+      const bdSteps = 24;
+      const bdZStart = -1.6;
+      const bdZEnd = -12.6;
+      const bdSpanZ = bdZStart - bdZEnd; // 11.0
+      const bdStepD = bdSpanZ / bdSteps;
+      for (let s = 0; s < bdSteps; s++) {
+        const sh = ((s + 1) / bdSteps) * firstFloorY;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(3.4, sh, bdStepD + 0.02), graniteCreamMat);
+        step.position.set(16.3, sh * 0.5, bdZStart - (s + 0.5) * bdStepD);
+        step.receiveShadow = true;
+        g.add(step);
+      }
+
+      // Brushed stainless-steel double handrails along both sides of the staircase
+      const bdSlopeLen = Math.hypot(bdSpanZ, firstFloorY);
+      const bdSlopeAng = Math.atan2(firstFloorY, bdSpanZ);
+      for (const rx of [14.68, 17.92]) {
+        for (const hOff of [0.56, 0.96]) {
+          const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, bdSlopeLen + 0.2, 8), steelMat);
+          rail.position.set(rx, firstFloorY * 0.5 + hOff, (bdZStart + bdZEnd) * 0.5);
+          rail.rotation.x = Math.PI * 0.5 + bdSlopeAng;
+          g.add(rail);
+        }
+        for (let p = 0; p <= 4; p++) {
+          const t = p / 4;
+          const pz = bdZStart - t * bdSpanZ;
+          const py = t * firstFloorY;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.98, 6), steelMat);
+          post.position.set(rx, py + 0.49, pz);
+          g.add(post);
+        }
+      }
+      // Keep full-height stair rail colliders along guarded span [-10.2..-1.6]; stop below floorY on [-12.6..-10.2] so top-landing step-off works freely both West & East
+      addOrientedWallSegment(frame, 14.58, -10.2, 14.58, -1.6, 0.08, 6.2, 'BD Stair West Rail', 0);
+      addOrientedWallSegment(frame, 18.02, -10.2, 18.02, -1.6, 0.08, 6.2, 'BD Stair East Rail', 0);
+      addOrientedWallSegment(frame, 14.58, -12.6, 14.58, -10.2, 0.08, 4.95, 'BD Stair West Rail Top', 0);
+      addOrientedWallSegment(frame, 18.02, -12.6, 18.02, -10.2, 0.08, 4.95, 'BD Stair East Rail Top', 0);
+
+      // 1st-floor stairwell drop guardrails (West & East leave 2.4m wide step-off at top landing lz=-12.6!)
+      addDropGuardRail(g, frame, 14.6, -10.2, 14.6, -1.6, firstFloorY, steelMat, railGlassMat, 'BD Stairwell Guard West');
+      addDropGuardRail(g, frame, 18.0, -10.2, 18.0, -1.6, firstFloorY, steelMat, railGlassMat, 'BD Stairwell Guard East');
+      addDropGuardRail(g, frame, 14.6, -1.6, 18.0, -1.6, firstFloorY, steelMat, railGlassMat, 'BD Stairwell Guard South');
+
+      addSignBoard(g, '↑ 1ST FLOOR: OPEN-AIR GYM', 'FITNESS STUDIO & UPPER DINING', 4.0, 0.72, 16.3, 3.85, -1.3, 0, {
+        bg: '#7f1d1d',
+        accent: '#facc15',
+        doubleSided: true,
+      });
+
+      // Dense lively 4 columns × 4 rows of sleek dark-trimmed cream tables with bright yellow chairs
+      // (skip right-rear tables at lx = +15.2, lz = -8.4 & -2.8 so Gym staircase stays 100% clear)
       const creamTableMat = new THREE.MeshStandardMaterial({
         color: 0xf5efe2,
-        roughness: 0.36,
+        roughness: 0.34,
         metalness: 0.05,
       });
       const bdChairs: DiningChairSpec[] = [];
-      const bdTableXs: readonly number[] = [-9.6, 9.6];
+      const bdTableXs: readonly number[] = [-15.2, -7.2, 7.2, 15.2];
       const bdTableZs: readonly number[] = [-8.4, -2.8, 2.8, 8.4];
 
       for (const tx of bdTableXs) {
         for (const tz of bdTableZs) {
-          const top = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.07, 1.2), creamTableMat);
-          top.position.set(tx, 0.76, tz);
+          if (tx === 15.2 && (tz === -8.4 || tz === -2.8)) continue;
+
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(4.86, 0.05, 1.21), m.darkMetal);
+          trim.position.set(tx, 0.72, tz);
+          const top = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.06, 1.15), creamTableMat);
+          top.position.set(tx, 0.765, tz);
           top.receiveShadow = true;
-          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.74, 0.98), m.darkMetal);
-          legL.position.set(tx - 2.1, 0.37, tz);
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.94), m.darkMetal);
+          legL.position.set(tx - 2.1, 0.36, tz);
           const legR = legL.clone();
           legR.position.x = tx + 2.1;
-          g.add(top, legL, legR);
-          addOrientedCollider(frame, tx, tz, 4.86, 0.9, 1.24, 'Blue Dove Dining Table');
+          g.add(trim, top, legL, legR);
+          addOrientedCollider(frame, tx, tz, 4.86, 0.9, 1.22, 'Blue Dove Dining Table');
 
           for (let c = 0; c < 4; c++) {
             const cx = tx - 1.65 + c * 1.1;
-            bdChairs.push({ x: cx, z: tz - 0.88, rotY: 0, colorHex: 0xfacc15 });
-            bdChairs.push({ x: cx, z: tz + 0.88, rotY: Math.PI, colorHex: 0xfacc15 });
+            bdChairs.push({ x: cx, z: tz - 0.86, rotY: 0, colorHex: 0xeab308 });
+            bdChairs.push({ x: cx, z: tz + 0.86, rotY: Math.PI, colorHex: 0xeab308 });
           }
         }
       }
       addInstancedDiningChairs(g, bdChairs, m.darkMetal);
 
-      // Stainless-steel serving counters on side wings (localX = ±20)
+      // Stainless buffet counters: West flank (full) & East front wing (clear of staircase)
       const sneezeMat = new THREE.MeshStandardMaterial({
         color: 0xdff2fa,
         transparent: true,
@@ -2276,21 +3582,35 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
         roughness: 0.1,
         side: THREE.DoubleSide,
       });
-      for (const side of [-1, 1]) {
-        const cx = side * 20.0;
+      {
         const counter = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 13.0), steelMat);
-        counter.position.set(cx, 0.475, 0);
+        counter.position.set(-20.0, 0.475, 0);
         const sneeze = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 12.6), sneezeMat);
-        sneeze.position.set(cx - side * 0.62, 1.17, 0);
+        sneeze.position.set(-19.38, 1.17, 0);
         g.add(counter, sneeze);
-        addOrientedCollider(frame, cx, 0, 1.36, 1.3, 13.05, 'Blue Dove Serving Counter');
-
+        addOrientedCollider(frame, -20.0, 0, 1.36, 1.3, 13.05, 'Blue Dove Serving Counter W');
         for (let t = 0; t < 6; t++) {
           const tray = new THREE.Mesh(
             new THREE.BoxGeometry(0.7, 0.08, 1.25),
             t % 2 === 0 ? yellowChairMat : orangeChairMat
           );
-          tray.position.set(cx, 0.99, -4.5 + t * 1.8);
+          tray.position.set(-20.0, 0.99, -4.5 + t * 1.8);
+          g.add(tray);
+        }
+      }
+      {
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 11.0), steelMat);
+        counter.position.set(20.0, 0.475, 4.5);
+        const sneeze = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 10.6), sneezeMat);
+        sneeze.position.set(19.38, 1.17, 4.5);
+        g.add(counter, sneeze);
+        addOrientedCollider(frame, 20.0, 4.5, 1.36, 1.3, 11.05, 'Blue Dove Serving Counter E');
+        for (let t = 0; t < 5; t++) {
+          const tray = new THREE.Mesh(
+            new THREE.BoxGeometry(0.7, 0.08, 1.25),
+            t % 2 === 0 ? yellowChairMat : orangeChairMat
+          );
+          tray.position.set(20.0, 0.99, 0.5 + t * 2.0);
           g.add(tray);
         }
       }
@@ -2320,17 +3640,108 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
         { bg: '#9a3412', accent: '#facc15' }
       );
 
-      // 3 interior PointLights
-      const bdLight1 = new THREE.PointLight(0xfff4e2, 2.2, 38, 1.2);
-      bdLight1.position.set(0, 4.2, 2.0);
-      const bdLight2 = new THREE.PointLight(0xfff4e2, 2.1, 36, 1.2);
-      bdLight2.position.set(-13, 4.2, -2.0);
-      const bdLight3 = new THREE.PointLight(0xfff4e2, 2.1, 36, 1.2);
-      bdLight3.position.set(13, 4.2, -2.0);
+      // 3 bright ground interior PointLights (localY = 4.15)
+      const bdLight1 = new THREE.PointLight(0xfff6e8, 2.4, 42, 1.15);
+      bdLight1.position.set(0, 4.15, 2.0);
+      const bdLight2 = new THREE.PointLight(0xfff6e8, 2.3, 38, 1.15);
+      bdLight2.position.set(-13, 4.15, -2.0);
+      const bdLight3 = new THREE.PointLight(0xfff6e8, 2.3, 38, 1.15);
+      bdLight3.position.set(13, 4.15, -2.0);
       g.add(bdLight1, bdLight2, bdLight3);
 
-      // Interactable near right serving counter
-      const [ix, iz] = toWorld(frame, 17.5, 0.0);
+      // -------------------------------------------------------------------
+      // FULL OPEN-AIR 1ST FLOOR (localY = 5.15, ceiling underside = 9.94)
+      // -------------------------------------------------------------------
+      const bdUpperCeiling = new THREE.Mesh(new THREE.BoxGeometry(49.0, 0.02, 27.2), brightWhiteCeilingMat);
+      bdUpperCeiling.position.set(0, upperCeilY + 0.01, 0);
+      bdUpperCeiling.receiveShadow = true;
+      g.add(bdUpperCeiling);
+
+      for (const lz of [-8.8, -2.6, 3.2, 8.8]) {
+        for (const lx of [-18.5, -9.5, 0, 9.5, 18.5]) {
+          const light = new THREE.Mesh(downlightGeo, m.fluorescent);
+          light.position.set(lx, upperCeilY - 0.03, lz);
+          g.add(light);
+        }
+      }
+      for (const lz of [-7.0, 7.0]) {
+        for (const lx of [-15.0, -5.0, 5.0, 15.0]) {
+          addCeilingFan(g, lx, upperCeilY - 0.02, lz, woodFanMat);
+        }
+      }
+
+      // Upper rear wall liner (lz = -13.65 gives extra breathing room behind top stair landing!)
+      const upperRearH = upperCeilY - firstFloorY;
+      const upperRearLiner = new THREE.Mesh(new THREE.PlaneGeometry(48.6, upperRearH), whiteEdgeMat);
+      upperRearLiner.position.set(0, firstFloorY + upperRearH * 0.5, -13.65);
+      const upperRearBand = new THREE.Mesh(new THREE.PlaneGeometry(48.6, 0.72), coralMat);
+      upperRearBand.position.set(0, firstFloorY + 0.36, -13.61);
+      g.add(upperRearLiner, upperRearBand);
+
+      const upperG = new THREE.Group();
+      upperG.name = 'BlueDoveUpperOpenFloor';
+      upperG.position.y = firstFloorY;
+      g.add(upperG);
+
+      // East/Center Upper Dining: 6 dark-trimmed cream tables w/ bright yellow armchairs
+      const bdUpperChairs: DiningChairSpec[] = [];
+      for (const ux of [1.6, 9.2]) {
+        for (const uz of [-6.0, 1.5, 8.5]) {
+          addUpperDiningTable(upperG, frame, bdUpperChairs, ux, uz, creamTableMat, [0xeab308], firstFloorY, 'BD Upper Dining Table');
+        }
+      }
+      addInstancedDiningChairs(upperG, bdUpperChairs, m.darkMetal);
+
+      // West Open-Air Blue Dove Fitness Studio (lx ∈ [-20.5, -4.0])
+      const bdGymMat = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.04, 20.0), gymRubberMat);
+      bdGymMat.position.set(-12.25, 0.02, -1.5);
+      bdGymMat.receiveShadow = true;
+      upperG.add(bdGymMat);
+
+      for (const tx of [-17.8, -15.0, -12.2, -9.4]) {
+        addTreadmill(upperG, frame, tx, 5.2, firstFloorY, 'Blue Dove Treadmill');
+      }
+      for (const bx of [-16.8, -11.4]) {
+        addWeightBench(upperG, frame, bx, -4.2, firstFloorY, 'Blue Dove Bench Press');
+      }
+      addDumbbellRack(upperG, frame, -19.2, -8.6, firstFloorY, 'Blue Dove Dumbbell Rack');
+
+      // Colorful yoga mats in the airy stretch zone
+      const yogaColors: readonly number[] = [0x0d9488, 0xf97316, 0xeab308, 0x7c3aed];
+      const yogaZs: readonly number[] = [-6.0, -3.5, -1.0, 1.5];
+      for (let yi = 0; yi < yogaZs.length; yi++) {
+        const yMat = new THREE.MeshStandardMaterial({ color: yogaColors[yi], roughness: 0.88 });
+        const mat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.025, 0.72), yMat);
+        mat.position.set(-6.4, 0.052, yogaZs[yi]);
+        mat.receiveShadow = true;
+        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.68, 10), yMat);
+        roll.rotation.x = Math.PI * 0.5;
+        roll.position.set(-7.3, 0.095, yogaZs[yi]);
+        upperG.add(mat, roll);
+      }
+
+      addSignBoard(
+        upperG,
+        'BLUE DOVE FITNESS STUDIO',
+        'OPEN-AIR GYM • CARDIO • WEIGHTS • YOGA',
+        12.4,
+        1.75,
+        -12.25,
+        3.1,
+        -13.5,
+        0,
+        { bg: '#1e3a8a', fg: '#fef08a', accent: '#f4c430', glow: true }
+      );
+
+      // 2 bright upper-level PointLights (gym + open dining terrace)
+      const bdUpLight1 = new THREE.PointLight(0xf0f7ff, 2.5, 40, 1.15);
+      bdUpLight1.position.set(-12.25, 4.1, -1.5);
+      const bdUpLight2 = new THREE.PointLight(0xfff6e8, 2.4, 40, 1.15);
+      bdUpLight2.position.set(8.5, 4.1, 2.0);
+      upperG.add(bdUpLight1, bdUpLight2);
+
+      // Interactable near East front serving counter (ground)
+      const [ix, iz] = toWorld(frame, 17.5, 4.0);
       interactables.push({
         id: 'blue-dove-maggi',
         label: 'Grab Blue Dove Late-Night Maggi',
@@ -2343,6 +3754,24 @@ export function buildWalkableInteriors(scene: THREE.Scene): InteriorsHandle {
             'Blue Dove Mess & Gym',
             'Hot Cheese Maggi & Chai!',
             'Late-night Blue Dove fuel unlocked — +25s speed boost active!'
+          );
+        },
+      });
+
+      // Interactable inside Blue Dove Open-Air Fitness Studio (1st floor)
+      const [gx, gz] = toWorld(frame, -12.25, 0.0);
+      interactables.push({
+        id: 'blue-dove-gym',
+        label: 'Hit Blue Dove Open-Air Gym',
+        position: { x: gx, y: y + firstFloorY, z: gz },
+        radius: 6.0,
+        onInteract: (ctx) => {
+          ctx.playChime(true);
+          ctx.grantSpeedBoost(25, 'Blue Dove Gym Pump');
+          ctx.showToast(
+            'Blue Dove Fitness Studio',
+            'Open-Air Workout Complete!',
+            'Cardio, bench sets & yoga stretch — +25s speed boost active!'
           );
         },
       });

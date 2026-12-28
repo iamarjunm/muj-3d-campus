@@ -104,6 +104,7 @@ export interface ExtrudePolygonOptions {
   uvScaleU?: number;
   uvScaleV?: number;
   skipWallIndices?: Set<number>;
+  skipRoof?: boolean;
 }
 
 export function createExtrudedPolygonMesh(
@@ -126,6 +127,7 @@ export function createExtrudedPolygonMesh(
     uvScaleU = 14,
     uvScaleV = 7.5,
     skipWallIndices,
+    skipRoof = false,
   } = options;
 
   const group = new THREE.Group();
@@ -173,19 +175,21 @@ export function createExtrudedPolygonMesh(
   wallMesh.receiveShadow = receiveShadow;
   group.add(wallMesh);
 
-  const shape = new THREE.Shape();
-  shape.moveTo(poly[0][0], -poly[0][1]);
-  for (let i = 1; i < n; i++) {
-    shape.lineTo(poly[i][0], -poly[i][1]);
-  }
-  shape.closePath();
+  if (!skipRoof) {
+    const shape = new THREE.Shape();
+    shape.moveTo(poly[0][0], -poly[0][1]);
+    for (let i = 1; i < n; i++) {
+      shape.lineTo(poly[i][0], -poly[i][1]);
+    }
+    shape.closePath();
 
-  const roofGeo = new THREE.ShapeGeometry(shape);
-  roofGeo.rotateX(-Math.PI / 2);
-  const roofMesh = new THREE.Mesh(roofGeo, roofMat);
-  roofMesh.position.y = baseY + height + 0.02;
-  roofMesh.receiveShadow = receiveShadow;
-  group.add(roofMesh);
+    const roofGeo = new THREE.ShapeGeometry(shape);
+    roofGeo.rotateX(-Math.PI / 2);
+    const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+    roofMesh.position.y = baseY + height + 0.02;
+    roofMesh.receiveShadow = receiveShadow;
+    group.add(roofMesh);
+  }
 
   if (parapetMat || chajjaMat || plinthMat) {
     const addBand = (yLevel: number, bandH: number, thickness: number, mat: THREE.Material) => {

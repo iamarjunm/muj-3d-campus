@@ -1543,6 +1543,617 @@ export function createPizzaBakersSignTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Warm horizontal teak/cedar wood-slat cladding with crisp dark shadow grooves
+ * for the New Knowledge Centre rounded-triangle atrium balconies (step_2.png).
+ */
+export function createWoodSlatCladdingTexture(repeatX = 4, repeatY = 1): THREE.CanvasTexture {
+  const key = `wood_slat_${repeatX}_${repeatY}`;
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const w = 512;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  const rng = seededRandom(1401);
+
+  ctx.fillStyle = '#2a1409';
+  ctx.fillRect(0, 0, w, h);
+
+  const slats = 12;
+  const step = h / slats;
+  const tones = ['#8f4e27', '#7d421f', '#a15d32', '#95532a'];
+  for (let i = 0; i < slats; i++) {
+    const sy = i * step + 3;
+    const sh = step - 5;
+    ctx.fillStyle = tones[i % tones.length];
+    ctx.fillRect(0, sy, w, sh);
+
+    // Highlight edge on top of each slat + subtle shadow bottom
+    ctx.fillStyle = 'rgba(255, 214, 170, 0.22)';
+    ctx.fillRect(0, sy, w, 2);
+    ctx.fillStyle = 'rgba(30, 12, 4, 0.28)';
+    ctx.fillRect(0, sy + sh - 2, w, 2);
+
+    // Fine horizontal wood grain streaks
+    for (let g = 0; g < 18; g++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(65, 28, 10, 0.18)' : 'rgba(220, 165, 110, 0.12)';
+      ctx.fillRect(rng() * w, sy + 2 + rng() * Math.max(1, sh - 4), 40 + rng() * 140, 1.5);
+    }
+  }
+
+  const tex = finalizeTexture(c, { repeatX, repeatY, srgb: true });
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Sunlit parchment ceiling mural painted with stylized world-map continents,
+ * geometric constellation lines, and soaring bird silhouettes (step_2.png).
+ */
+export function createKnowledgeCeilingMuralTexture(): THREE.CanvasTexture {
+  const key = 'kc_ceiling_mural';
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const s = 1024;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  const rng = seededRandom(1402);
+
+  // Luminous sunlit parchment/cream base
+  const bg = ctx.createRadialGradient(s * 0.5, s * 0.5, 40, s * 0.5, s * 0.5, s * 0.62);
+  bg.addColorStop(0, '#fbf6e8');
+  bg.addColorStop(0.65, '#f4ecd6');
+  bg.addColorStop(1, '#e8dcc0');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, s, s);
+
+  // Soft watercolor map continent washes (sky-blue, sage-teal, warm ochre)
+  const blobs: Array<[number, number, number, number, string]> = [
+    [260, 320, 130, 86, 'rgba(120, 184, 204, 0.55)'],
+    [340, 480, 95, 115, 'rgba(138, 180, 163, 0.52)'],
+    [540, 290, 165, 92, 'rgba(219, 181, 107, 0.56)'],
+    [680, 420, 145, 112, 'rgba(120, 184, 204, 0.5)'],
+    [520, 620, 128, 92, 'rgba(138, 180, 163, 0.48)'],
+    [760, 660, 110, 74, 'rgba(219, 181, 107, 0.52)'],
+    [280, 680, 115, 72, 'rgba(219, 181, 107, 0.44)'],
+    [470, 440, 112, 82, 'rgba(120, 184, 204, 0.36)'],
+  ];
+  for (const [bx, by, rx, ry, col] of blobs) {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    for (let i = 0; i <= 18; i++) {
+      const ang = (i / 18) * Math.PI * 2;
+      const wob = 0.78 + 0.32 * Math.sin(ang * 3 + bx * 0.02) + 0.14 * Math.cos(ang * 5);
+      const px = Math.cos(ang) * rx * wob;
+      const py = Math.sin(ang) * ry * wob;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Subtle decorative watercolor speckle washes
+  for (let i = 0; i < 65; i++) {
+    const px = rng() * s;
+    const py = rng() * s;
+    const rad = 8 + rng() * 28;
+    ctx.fillStyle =
+      i % 3 === 0
+        ? 'rgba(120, 184, 204, 0.16)'
+        : i % 3 === 1
+          ? 'rgba(219, 181, 107, 0.18)'
+          : 'rgba(138, 180, 163, 0.15)';
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Crisp geometric constellation network lines & nodes
+  const nodes: [number, number][] = [
+    [185, 250], [315, 290], [440, 210], [565, 280], [720, 240],
+    [230, 440], [385, 420], [510, 465], [650, 405], [790, 455],
+    [255, 625], [405, 600], [535, 645], [685, 595], [785, 700],
+    [350, 770], [515, 790], [640, 775],
+  ];
+  ctx.strokeStyle = 'rgba(64, 96, 112, 0.48)';
+  ctx.lineWidth = 2.4;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const d = Math.hypot(nodes[i][0] - nodes[j][0], nodes[i][1] - nodes[j][1]);
+      if (d < 190 && (i + j) % 2 === 0) {
+        ctx.beginPath();
+        ctx.moveTo(nodes[i][0], nodes[i][1]);
+        ctx.lineTo(nodes[j][0], nodes[j][1]);
+        ctx.stroke();
+      }
+    }
+  }
+  for (const [nx, ny] of nodes) {
+    ctx.fillStyle = '#3b6a7c';
+    ctx.beginPath();
+    ctx.arc(nx, ny, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Faint white soaring bird silhouettes drifting across the map sky
+  const drawBird = (x: number, y: number, sc: number, rot: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(sc, sc);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.beginPath();
+    ctx.moveTo(-26, -6);
+    ctx.quadraticCurveTo(-8, -18, 0, 0);
+    ctx.quadraticCurveTo(10, -20, 28, -4);
+    ctx.quadraticCurveTo(10, -4, 0, 8);
+    ctx.quadraticCurveTo(-8, -4, -26, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  drawBird(410, 340, 1.35, -0.25);
+  drawBird(610, 520, 1.15, 0.18);
+  drawBird(330, 560, 0.95, -0.12);
+  drawBird(705, 345, 1.05, 0.28);
+  drawBird(485, 710, 1.2, -0.2);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Bright white Blue Spring Mess rear wall mural featuring "Nourish." typography,
+ * colorful overhead circular food plates & minimal dining illustrations (step_145_shot_3).
+ */
+export function createBlueSpringNourishMuralTexture(): THREE.CanvasTexture {
+  const key = 'blue_spring_nourish_mural';
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const w = 1024;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#faf8f3';
+  ctx.fillRect(0, 0, w, h);
+
+  // Warm golden-terracotta accent bar along top & bottom edges
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, 0, w, 10);
+  ctx.fillStyle = '#6b1d22';
+  ctx.fillRect(0, h - 12, w, 12);
+
+  // Left hero "Nourish." typography in rich dark teal
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#134e4a';
+  ctx.font = '800 68px Georgia, serif';
+  ctx.fillText('Nourish.', 40, 102);
+  ctx.fillStyle = '#d97706';
+  ctx.font = '700 18px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('WHOLESOME  •  FRESH  •  EVERYDAY DINING', 44, 152);
+
+  // Colorful overhead circular food plate illustrations across the wall
+  const drawPlate = (
+    cx: number,
+    cy: number,
+    r: number,
+    rimColor: string,
+    innerColor: string,
+    items: Array<[number, number, number, string]>
+  ) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#e5ded2';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = rimColor;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+    ctx.fillStyle = innerColor;
+    ctx.fill();
+    for (const [ox, oy, ir, col] of items) {
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy + oy, ir, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Salad bowl
+  drawPlate(430, 126, 56, '#0f766e', '#fefce8', [
+    [-16, -12, 18, '#4ade80'],
+    [14, -10, 16, '#22c55e'],
+    [-8, 16, 14, '#86efac'],
+    [16, 14, 11, '#ef4444'],
+    [0, -2, 10, '#facc15'],
+  ]);
+  // Golden Indian Thali
+  drawPlate(590, 130, 62, '#d97706', '#fef3c7', [
+    [-22, -20, 14, '#dc2626'],
+    [22, -18, 14, '#f59e0b'],
+    [-20, 20, 14, '#16a34a'],
+    [20, 20, 13, '#ea580c'],
+    [0, 2, 17, '#ffffff'],
+  ]);
+  // Vibrant fruit bowl
+  drawPlate(752, 122, 54, '#be123c', '#fff1f2', [
+    [-16, -10, 14, '#fb923c'],
+    [14, -12, 15, '#f43f5e'],
+    [0, 14, 16, '#a3e635'],
+    [-14, 14, 9, '#7c3aed'],
+    [18, 12, 10, '#facc15'],
+  ]);
+  // Curry & flatbread platter
+  drawPlate(905, 130, 56, '#7f1d1d', '#fffbeb', [
+    [-14, 8, 22, '#f59e0b'],
+    [16, -12, 18, '#b91c1c'],
+    [18, 18, 12, '#22c55e'],
+    [-16, -20, 9, '#fde047'],
+  ]);
+
+  // Playful minimal teal dining line-art sprigs between plates
+  ctx.strokeStyle = 'rgba(19, 78, 74, 0.34)';
+  ctx.lineWidth = 3;
+  for (const lx of [348, 510, 672, 828]) {
+    ctx.beginPath();
+    ctx.moveTo(lx, 58);
+    ctx.quadraticCurveTo(lx + 10, 128, lx - 4, 198);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(lx + 6, 86, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(lx - 6, 168, 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Bright white ceiling with delicate red scalloped Moroccan/arabesque double-ogee trelliswork
+ * matching real Blue Dove Mess ceiling (YouTube step_70.png).
+ */
+export function createBlueDoveCeilingLatticeTexture(repeatX = 7, repeatY = 4): THREE.CanvasTexture {
+  const key = `blue_dove_lattice_${repeatX}_${repeatY}`;
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#fbfaf7';
+  ctx.fillRect(0, 0, s, s);
+
+  const cells = 2;
+  const step = s / cells;
+  ctx.strokeStyle = '#c84232';
+  ctx.lineWidth = 5;
+
+  const drawOgeeTile = (ox: number, oy: number, sz: number) => {
+    const cx = ox + sz * 0.5;
+    const cy = oy + sz * 0.5;
+    const r = sz * 0.48;
+    // Outer scalloped Moroccan quatrefoil/ogee outline
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.bezierCurveTo(cx + r * 0.36, cy - r * 0.9, cx + r * 0.45, cy - r * 0.45, cx + r * 0.72, cy - r * 0.36);
+    ctx.quadraticCurveTo(cx + r, cy, cx + r * 0.72, cy + r * 0.36);
+    ctx.bezierCurveTo(cx + r * 0.45, cy + r * 0.45, cx + r * 0.36, cy + r * 0.9, cx, cy + r);
+    ctx.bezierCurveTo(cx - r * 0.36, cy + r * 0.9, cx - r * 0.45, cy + r * 0.45, cx - r * 0.72, cy + r * 0.36);
+    ctx.quadraticCurveTo(cx - r, cy, cx - r * 0.72, cy - r * 0.36);
+    ctx.bezierCurveTo(cx - r * 0.45, cy - r * 0.45, cx - r * 0.36, cy - r * 0.9, cx, cy - r);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Inner delicate double-ogee echo line
+    const ri = sz * 0.41;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - ri);
+    ctx.bezierCurveTo(cx + ri * 0.34, cy - ri * 0.88, cx + ri * 0.44, cy - ri * 0.42, cx + ri * 0.7, cy - ri * 0.34);
+    ctx.quadraticCurveTo(cx + ri, cy, cx + ri * 0.7, cy + ri * 0.34);
+    ctx.bezierCurveTo(cx + ri * 0.44, cy + ri * 0.42, cx + ri * 0.34, cy + ri * 0.88, cx, cy + ri);
+    ctx.bezierCurveTo(cx - ri * 0.34, cy + ri * 0.88, cx - ri * 0.44, cy + ri * 0.42, cx - ri * 0.7, cy + ri * 0.34);
+    ctx.quadraticCurveTo(cx - ri, cy, cx - ri * 0.7, cy - ri * 0.34);
+    ctx.bezierCurveTo(cx - ri * 0.44, cy - ri * 0.42, cx - ri * 0.34, cy - ri * 0.88, cx, cy - ri);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.lineWidth = 5;
+  };
+
+  for (let row = 0; row < cells; row++) {
+    for (let col = 0; col < cells; col++) {
+      drawOgeeTile(col * step, row * step, step);
+    }
+  }
+  // Offset interlocking corners to seamlessly tile across repeats
+  drawOgeeTile(-step * 0.5, -step * 0.5, step);
+  drawOgeeTile(step * 0.5, -step * 0.5, step);
+  drawOgeeTile(-step * 0.5, step * 0.5, step);
+  drawOgeeTile(step * 0.5, step * 0.5, step);
+  drawOgeeTile(s - step * 0.5, -step * 0.5, step);
+  drawOgeeTile(s - step * 0.5, step * 0.5, step);
+  drawOgeeTile(-step * 0.5, s - step * 0.5, step);
+  drawOgeeTile(step * 0.5, s - step * 0.5, step);
+  drawOgeeTile(s - step * 0.5, s - step * 0.5, step);
+
+  const tex = finalizeTexture(c, { repeatX, repeatY, srgb: true });
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Warm polished beige & tan 45-degree diagonal diamond floor tiles matching Blue Dove Mess (step_70.png).
+ */
+export function createBlueDoveDiamondFloorTexture(repeatX = 12, repeatY = 7): THREE.CanvasTexture {
+  const key = `blue_dove_diamond_floor_${repeatX}_${repeatY}`;
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#efe5d4';
+  ctx.fillRect(0, 0, s, s);
+
+  const step = s / 4;
+  ctx.strokeStyle = '#dfd3be';
+  ctx.lineWidth = 4;
+
+  // Checkerboard of 45°-rotated diamonds tiling cleanly with periodic edges
+  for (let row = -1; row <= 4; row++) {
+    for (let col = -1; col <= 4; col++) {
+      const cx = (col + 0.5) * step;
+      const cy = (row + 0.5) * step;
+      const half = step * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - half);
+      ctx.lineTo(cx + half, cy);
+      ctx.lineTo(cx, cy + half);
+      ctx.lineTo(cx - half, cy);
+      ctx.closePath();
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#efe5d4' : '#cbb392';
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny recessed ivory corner accent diamond
+      const rSmall = step * 0.08;
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#cbb392' : '#f4ebdc';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - half - rSmall * 0.2);
+      ctx.lineTo(cx + rSmall, cy - half + rSmall);
+      ctx.lineTo(cx, cy - half + rSmall * 2.1);
+      ctx.lineTo(cx - rSmall, cy - half + rSmall);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const tex = finalizeTexture(c, { repeatX, repeatY, srgb: true });
+  cache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Multi-tone GHS hostel facades (step_180_shot_1.png): alternating vertical color-blocked bays
+ * in coral-terracotta, soft peach & mustard-ochre with white window frames, grilles & chajjas.
+ */
+export function createGhsMultiToneHostelTexture(variant: 'boys' | 'girls'): EmissiveTexturePair {
+  const key = `ghs_multitone_${variant}`;
+  if (cache.has(key)) return cache.get(key) as EmissiveTexturePair;
+
+  const w = 512;
+  const h = 512;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  const em = document.createElement('canvas');
+  em.width = w;
+  em.height = h;
+  const ectx = em.getContext('2d')!;
+
+  const rng = seededRandom(variant === 'boys' ? 1409 : 1427);
+  const bayColors =
+    variant === 'boys'
+      ? ['#df7654', '#f2b28b', '#eab146', '#df7654']
+      : ['#f0b394', '#dc7b60', '#f0c987', '#e8a282'];
+
+  const bays = 4;
+  const floors = 5;
+  const bw = w / bays;
+  const fh = h / floors;
+
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, w, h);
+
+  // Vertical color-blocked bays with subtle plaster grain
+  for (let b = 0; b < bays; b++) {
+    ctx.fillStyle = bayColors[b];
+    ctx.fillRect(b * bw, 0, bw, h);
+
+    // Subtle crisp vertical seam divider between color bays
+    ctx.fillStyle = 'rgba(255, 245, 232, 0.25)';
+    ctx.fillRect(b * bw, 0, 3, h);
+    ctx.fillStyle = 'rgba(110, 48, 22, 0.14)';
+    ctx.fillRect(b * bw + bw - 3, 0, 3, h);
+
+    for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,244,230,0.08)' : 'rgba(115,48,24,0.08)';
+      ctx.fillRect(b * bw + rng() * bw, rng() * h, 3 + rng() * 4, 2 + rng() * 3);
+    }
+  }
+
+  for (let r = 0; r < floors; r++) {
+    // Soft horizontal floor slab molding line
+    ctx.fillStyle = 'rgba(255, 246, 234, 0.28)';
+    ctx.fillRect(0, r * fh, w, 5);
+    ctx.fillStyle = 'rgba(92, 40, 18, 0.16)';
+    ctx.fillRect(0, r * fh + 5, w, 3);
+
+    for (let b = 0; b < bays; b++) {
+      const wx = b * bw + 24;
+      const wy = r * fh + 22;
+      const ww = bw - 48;
+      const wh = fh - 40;
+
+      // White projecting chajja hood
+      ctx.fillStyle = '#faf7f2';
+      ctx.fillRect(wx - 8, wy - 7, ww + 16, 7);
+
+      // Dark shaded glass window recess
+      ctx.fillStyle = '#2d3a46';
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Crisp white window frame & center mullion
+      ctx.strokeStyle = '#f8f5f0';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(wx + ww * 0.5, wy);
+      ctx.lineTo(wx + ww * 0.5, wy + wh);
+      ctx.stroke();
+
+      // Horizontal security grille bars
+      ctx.strokeStyle = 'rgba(246, 244, 238, 0.72)';
+      ctx.lineWidth = 2;
+      for (let ly = wy + 10; ly < wy + wh; ly += 11) {
+        ctx.beginPath();
+        ctx.moveTo(wx + 2, ly);
+        ctx.lineTo(wx + ww - 2, ly);
+        ctx.stroke();
+      }
+
+      if (rng() > 0.36) {
+        const hue = rng() > 0.25 ? '255,214,142' : '180,228,255';
+        ectx.fillStyle = `rgba(${hue},${0.65 + rng() * 0.32})`;
+        ectx.fillRect(wx + 5, wy + 5, ww - 10, wh - 10);
+      }
+    }
+  }
+
+  const pair: EmissiveTexturePair = {
+    map: finalizeTexture(c, { repeatX: 2, repeatY: 1, srgb: true }),
+    emissiveMap: finalizeTexture(em, { repeatX: 2, repeatY: 1, srgb: true }),
+  };
+  cache.set(key, pair);
+  return pair;
+}
+
+/**
+ * Intricate Rajasthani golden-maroon-teal mandala wall mural matching the real
+ * Ashoka Pillar courtyard behind Old Mess (uploaded photo media_1798485279048).
+ */
+export function createCourtyardMandalaWallTexture(): THREE.CanvasTexture {
+  const key = 'courtyard_mandala_wall';
+  if (cache.has(key)) return cache.get(key) as THREE.CanvasTexture;
+
+  const w = 1024;
+  const h = 512;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#efe8d5';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle decorative maroon frieze strip along top
+  ctx.fillStyle = '#5a2218';
+  ctx.fillRect(0, 0, w, 26);
+  ctx.fillStyle = '#d99e26';
+  for (let x = 0; x < w; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 26);
+    ctx.lineTo(x + 16, 42);
+    ctx.lineTo(x + 32, 26);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const drawMandala = (cx: number, cy: number, maxR: number) => {
+    const rings: Array<[number, number, string, string]> = [
+      [1.0, 24, '#6b1d22', '#d49a2a'],
+      [0.82, 20, '#1f5b4f', '#f4c430'],
+      [0.64, 16, '#b45309', '#fef3c7'],
+      [0.45, 12, '#7f1d1d', '#eab308'],
+      [0.26, 10, '#14532d', '#fb923c'],
+    ];
+    for (const [ratio, petals, colA, colB] of rings) {
+      const r = maxR * ratio;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = colA;
+      ctx.fill();
+      ctx.strokeStyle = colB;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      for (let i = 0; i < petals; i++) {
+        const a = (i / petals) * Math.PI * 2;
+        const px = cx + Math.cos(a) * r * 0.86;
+        const py = cy + Math.sin(a) * r * 0.86;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(a);
+        ctx.fillStyle = i % 2 === 0 ? colB : '#f8f2e4';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.14, r * 0.065, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR * 0.09, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+  };
+
+  drawMandala(512, 268, 178);
+  drawMandala(140, 290, 118);
+  drawMandala(890, 290, 118);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
 export function clearTextureCache(): void {
   cache.clear();
 }

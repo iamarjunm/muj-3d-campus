@@ -18,14 +18,14 @@ export const SUBWAY_UZ = (SUBWAY_END[1] - SUBWAY_START[1]) / SUBWAY_LEN;
 export const SUBWAY_HALF_WIDTH = 4.8;
 export const SUBWAY_DEPTH = -4.2;
 
-// Exact angled Grand Staircase rising from Grand Stairs Plaza to Old Mess terrace
-export const STAIRS_START: readonly [number, number] = [52, 68];
+// Exact angled Grand Staircase rising over the 2-story Old Mess to elevated y=10.4m rooftop platform
+export const STAIRS_START: readonly [number, number] = [54, 73];
 export const STAIRS_END: readonly [number, number] = [43, 44];
-export const STAIRS_LEN = Math.hypot(STAIRS_END[0] - STAIRS_START[0], STAIRS_END[1] - STAIRS_START[1]); // ~25.63m
+export const STAIRS_LEN = Math.hypot(STAIRS_END[0] - STAIRS_START[0], STAIRS_END[1] - STAIRS_START[1]); // ~31.02m
 export const STAIRS_UX = (STAIRS_END[0] - STAIRS_START[0]) / STAIRS_LEN;
 export const STAIRS_UZ = (STAIRS_END[1] - STAIRS_START[1]) / STAIRS_LEN;
 export const STAIRS_HALF_WIDTH = 22.0;
-export const STAIRS_TOP_Y = 6.4;
+export const STAIRS_TOP_Y = 10.4;
 
 interface WallSegment {
   ax: number;
@@ -412,44 +412,105 @@ export function getGroundInfo(x: number, z: number, currentY = 0): GroundInfo {
     return { y: 0, surface: 'asphalt' };
   }
 
-  // 2. Real Angled Grand Staircase rising from Grand Stairs Plaza to Open Rooftop Terrace & Old Mess
+  // 2. Real Angled Grand Staircase (44 steps -> y=10.4m) over the 2-Story Old Mess beneath!
   const st = projectOnStairs(x, z);
   if (Math.abs(st.t) <= STAIRS_HALF_WIDTH && st.s >= 0 && st.s <= STAIRS_LEN) {
     return { y: STAIRS_TOP_Y * (st.s / STAIRS_LEN), surface: 'stone' };
   }
-  // Open Rooftop Concourse (s in (STAIRS_LEN, 78], t in [-20.5, 24.5])
+  // Elevated Grand Staircase Rooftop Platform (s in (STAIRS_LEN, 88], t in [-20.5, 24.5], y = 10.4m)
   if (
     st.s > STAIRS_LEN &&
-    st.s <= 78.0 &&
+    st.s <= 88.0 &&
     st.t >= -20.5 &&
     st.t <= 24.5 &&
-    (currentY >= 3.2 || st.s <= STAIRS_LEN + 2.5)
+    (currentY >= 8.0 || st.s <= STAIRS_LEN + 3.0)
   ) {
-    // Central raised viewing dais (s in [48, 60], |t| <= 10) -> y = 7.4
-    if (st.s >= 48.0 && st.s <= 60.0 && Math.abs(st.t) <= 10.0) {
-      return { y: 7.4, surface: 'stone' };
+    // Central raised viewing dais (s in [52, 64], |t| <= 10) -> y = STAIRS_TOP_Y + 1.0 (11.4m)
+    if (st.s >= 52.0 && st.s <= 64.0 && Math.abs(st.t) <= 10.0) {
+      return { y: STAIRS_TOP_Y + 1.0, surface: 'stone' };
     }
     // 2m transition steps framing the central dais
-    if (st.s >= 46.0 && st.s <= 62.0 && Math.abs(st.t) <= 12.0) {
-      const ds = Math.max(0, 48.0 - st.s, st.s - 60.0);
+    if (st.s >= 50.0 && st.s <= 66.0 && Math.abs(st.t) <= 12.0) {
+      const ds = Math.max(0, 52.0 - st.s, st.s - 64.0);
       const dt = Math.max(0, Math.abs(st.t) - 10.0);
       const f = 1 - Math.max(ds, dt) / 2.0;
       return { y: STAIRS_TOP_Y + Math.max(0, Math.min(1, f)) * 1.0, surface: 'stone' };
     }
     return { y: STAIRS_TOP_Y, surface: 'stone' };
   }
-  // Two-Story Old Mess: Walkable Left & Right Internal Stairs (s∈[86,102], y=0->6.8) + Ground (y=0) & 1st Floor (y=6.8)
-  if (st.s > 78.0 && st.s <= 126.0 && st.t >= -19.5 && st.t <= 28.0) {
+  // 2-Story Old Mess DIRECTLY BENEATH the Grand Staircase Platform (s in [34, 86], t in [-19.5, 24.5], currentY < 8.0)
+  if (st.s >= 34.0 && st.s <= 86.0 && st.t >= -19.5 && st.t <= 24.5 && currentY < 8.0) {
     const onLeftStair = st.t >= -17.4 && st.t <= -14.2;
-    const onRightStair = st.t >= 23.2 && st.t <= 26.4;
-    if (st.s >= 86.0 && st.s <= 102.0 && (onLeftStair || onRightStair)) {
-      const f = Math.max(0, Math.min(1, (st.s - 86.0) / 16.0));
-      return { y: 6.8 * f, surface: 'stone' };
+    const onRightStair = st.t >= 19.8 && st.t <= 23.0;
+    if (st.s >= 42.0 && st.s <= 58.0 && (onLeftStair || onRightStair)) {
+      const f = Math.max(0, Math.min(1, (st.s - 42.0) / 16.0));
+      return { y: 5.2 * f, surface: 'stone' };
     }
-    if (currentY >= 4.2) {
-      return { y: 6.8, surface: 'marble' };
+    if (currentY >= 3.0) {
+      return { y: 5.2, surface: 'marble' };
     }
     return { y: 0, surface: 'marble' };
+  }
+
+  // 2b. Walkable interior stairs & mezzanines for Knowledge Centre, Blue Spring & Blue Dove
+  {
+    const kcRot = Math.atan2(-0.948, 0.316);
+    const kcCos = Math.cos(kcRot);
+    const kcSin = Math.sin(kcRot);
+    const kdx = x - 177.5;
+    const kdz = z - 61.0;
+    const klx = kdx * kcCos - kdz * kcSin;
+    const klz = kdx * kcSin + kdz * kcCos;
+    if (Math.abs(klx) <= 27 && Math.abs(klz) <= 28) {
+      if (klx >= 9.2 && klx <= 12.6 && klz >= -5.8 && klz <= 6.2) {
+        const t = Math.max(0, Math.min(1, (6.2 - klz) / 12.0));
+        return { y: 0.25 + 4.35 * t, surface: 'marble' };
+      }
+      if (currentY >= 2.6 && Math.hypot((klx + 3.0) / 9.5, klz / 10.5) >= 1.0) {
+        const kcZone = interiorPolyZones.find((pz) => pz.label === 'New Knowledge Centre');
+        if (kcZone && insidePoly(x, z, kcZone.poly)) {
+          return { y: 4.6, surface: 'marble' };
+        }
+      }
+    }
+  }
+  {
+    const bsRot = Math.atan2(0.341, 0.940);
+    const bsCos = Math.cos(bsRot);
+    const bsSin = Math.sin(bsRot);
+    const bdx = x + 338.65;
+    const bdz = z - 195.45;
+    const blx = bdx * bsCos - bdz * bsSin;
+    const blz = bdx * bsSin + bdz * bsCos;
+    if (blx >= 13.0 && blx <= 16.6 && blz >= -20.0 && blz <= -7.0) {
+      const t = Math.max(0, Math.min(1, (-7.0 - blz) / 13.0));
+      return { y: 0.25 + 5.15 * t, surface: 'marble' };
+    }
+    if (currentY >= 3.2) {
+      const bsZone = interiorPolyZones.find((pz) => pz.label === 'Blue Spring Mess & Gym');
+      if (bsZone && insidePoly(x, z, bsZone.poly)) {
+        return { y: 5.4, surface: 'marble' };
+      }
+    }
+  }
+  {
+    const bdRot = Math.atan2(0.937, -0.350);
+    const bdCos = Math.cos(bdRot);
+    const bdSin = Math.sin(bdRot);
+    const ddx = x + 318.1;
+    const ddz = z - 289.1;
+    const dlx = ddx * bdCos - ddz * bdSin;
+    const dlz = ddx * bdSin + ddz * bdCos;
+    if (dlx >= 14.6 && dlx <= 18.0 && dlz >= -12.6 && dlz <= -1.6) {
+      const t = Math.max(0, Math.min(1, (-1.6 - dlz) / 11.0));
+      return { y: 0.25 + 5.15 * t, surface: 'marble' };
+    }
+    if (currentY >= 3.2) {
+      const bdZone = interiorPolyZones.find((pz) => pz.label === 'Blue Dove Mess & Gym');
+      if (bdZone && insidePoly(x, z, bdZone.poly)) {
+        return { y: 5.4, surface: 'marble' };
+      }
+    }
   }
 
   // 3. Registered furnished interior rooms (rectangular & rotated OSM polygons)
@@ -540,10 +601,19 @@ export function getZoneName(x: number, y: number, z: number): string {
     return 'Student Subway (Underpass)';
   }
 
-  // Registered interior rooms first (exact room name!)
+  // Registered interior rooms first (exact room name, with mezzanine labels when upstairs!)
   for (let i = interiorPolyZones.length - 1; i >= 0; i--) {
     const pz = interiorPolyZones[i];
-    if (insidePoly(x, z, pz.poly) && Math.abs(y - pz.y) < 5.0) {
+    if (insidePoly(x, z, pz.poly) && Math.abs(y - pz.y) < 12.0) {
+      if (pz.label === 'New Knowledge Centre' && y >= 3.2) {
+        return 'New Knowledge Centre — Level 1 Atrium';
+      }
+      if (pz.label === 'Blue Spring Mess & Gym' && y >= 3.2) {
+        return 'Blue Spring Mess — Open 1st Floor & Gym';
+      }
+      if (pz.label === 'Blue Dove Mess & Gym' && y >= 3.2) {
+        return 'Blue Dove Mess — Open 1st Floor & Gym';
+      }
       return pz.label;
     }
   }
@@ -554,13 +624,11 @@ export function getZoneName(x: number, y: number, z: number): string {
     }
   }
 
-  // Grand Staircase & Elevated Rooftop Terrace
+  // Stacked Grand Staircase (y>=8.0) & 2-Story Old Mess directly beneath (s∈[34,88])
   const st = projectOnStairs(x, z);
-  if (st.s > STAIRS_LEN && st.s <= 78.0 && st.t >= -20.5 && st.t <= 24.5 && y > 3.5) {
-    return 'Grand Staircase Rooftop Terrace';
-  }
-  if (st.s > 78.0 && st.s <= 126.0 && st.t >= -19.5 && st.t <= 28.0) {
-    return y >= 4.5 ? 'Old Mess — 1st Floor Food Court' : 'Old Mess — Ground (Nescafé & CCD)';
+  if (st.s >= 34.0 && st.s <= 88.0 && st.t >= -20.5 && st.t <= 24.5) {
+    if (y >= 8.0) return 'Grand Staircase Rooftop Terrace';
+    return y >= 3.2 ? 'Old Mess — 1st Floor Food Court' : 'Old Mess — Ground (Nescafé & CCD)';
   }
   if (Math.abs(st.t) <= 24 && st.s >= -6 && st.s <= STAIRS_LEN + 4) {
     return 'The Grand Staircase';

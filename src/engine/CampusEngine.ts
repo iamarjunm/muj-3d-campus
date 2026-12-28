@@ -234,7 +234,7 @@ export class CampusEngine {
       light.parent?.remove(light);
     }
 
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const pl = new THREE.PointLight(0xfff1dc, 0, 32, 1.2);
       pl.castShadow = false;
       this.scene.add(pl);
@@ -247,26 +247,35 @@ export class CampusEngine {
 
     let best0 = -1;
     let best1 = -1;
+    let best2 = -1;
     let dist0 = Infinity;
     let dist1 = Infinity;
+    let dist2 = Infinity;
 
     for (let i = 0; i < this.lightAnchors.length; i++) {
       const a = this.lightAnchors[i];
       const d = Math.hypot(focusPos.x - a.x, focusPos.y - a.y, focusPos.z - a.z);
       if (d > a.distance + 18) continue;
       if (d < dist0) {
+        dist2 = dist1;
+        best2 = best1;
         dist1 = dist0;
         best1 = best0;
         dist0 = d;
         best0 = i;
       } else if (d < dist1) {
+        dist2 = dist1;
+        best2 = best1;
         dist1 = d;
         best1 = i;
+      } else if (d < dist2) {
+        dist2 = d;
+        best2 = i;
       }
     }
 
-    const picked = [best0, best1];
-    const dists = [dist0, dist1];
+    const picked = [best0, best1, best2];
+    const dists = [dist0, dist1, dist2];
     for (let i = 0; i < this.pooledLights.length; i++) {
       const pl = this.pooledLights[i];
       const idx = picked[i];
@@ -352,9 +361,10 @@ export class CampusEngine {
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.compile(this.scene, this.camera);
 
-    // Pre-warm GPU textures, shadows, and pipelines across 4 campus sightlines while loader stays visible
+    // Pre-warm GPU textures, shadows, and pipelines across 5 campus sightlines while loader stays visible
     const warmupViews: Array<{ pos: [number, number, number]; look: [number, number, number]; pct: number; label: string }> = [
-      { pos: [60, 10, 110], look: [92, 16, 152], pct: 95, label: 'Pre-warming Dome & Library Shaders…' },
+      { pos: [60, 10, 110], look: [92, 16, 152], pct: 94, label: 'Pre-warming Dome & Library Shaders…' },
+      { pos: [146, 8, 71], look: [178, 8, 61], pct: 96, label: 'Pre-warming New Knowledge Centre Atrium…' },
       { pos: [-136, 12, 174], look: [-153.8, 5, 159.4], pct: 97, label: 'Pre-warming Gates, GHS & Mess Textures…' },
       { pos: [-305, 8, 250], look: [-325, 4, 240], pct: 98, label: 'Pre-warming Blue Spring & Blue Dove Halls…' },
       { pos: [148, 12, 42], look: [114, 2, -24], pct: 99, label: 'Finalizing AB2 Amphitheatre & Lighting…' },

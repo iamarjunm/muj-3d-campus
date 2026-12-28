@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { InteractableItem } from '@/types/campus';
 import { getMaterials, type MaterialsPalette } from '@/engine/core/materials';
-import { createSignTexture, type SignTextureOptions } from '@/engine/core/textures';
+import { createSignTexture, createWoodSlatCladdingTexture, type SignTextureOptions } from '@/engine/core/textures';
 import {
   addBoxCollider,
   addWallSegment,
@@ -742,6 +742,270 @@ function createSafetyBollardTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createTerracottaWalkwayTexture(repeatX: number, repeatY: number): THREE.CanvasTexture {
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#c48671';
+  ctx.fillRect(0, 0, s, s);
+  const grid = 4;
+  const cell = s / grid;
+  const tones = ['#d99b86', '#d3937e', '#e0a591', '#cf8e79'];
+  for (let r = 0; r < grid; r++) {
+    for (let col = 0; col < grid; col++) {
+      ctx.fillStyle = tones[(r * 3 + col * 5) % tones.length];
+      ctx.fillRect(col * cell + 2, r * cell + 2, cell - 4, cell - 4);
+      ctx.strokeStyle = 'rgba(255,235,225,0.22)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(col * cell + 3, r * cell + 3, cell - 6, cell - 6);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createMujCrestTexture(): THREE.CanvasTexture {
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, s, s);
+
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 244, 0, Math.PI * 2);
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fill();
+  ctx.lineWidth = 16;
+  ctx.strokeStyle = '#eab308';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 206, 0, Math.PI * 2);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#fde68a';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 166, 0, Math.PI * 2);
+  ctx.fillStyle = '#5c1111';
+  ctx.fill();
+
+  // Stylized MUJ Dome crest emblem inside shield
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.arc(cx, cy + 12, 76, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff5e0';
+  ctx.fillRect(cx - 88, cy + 12, 176, 16);
+  ctx.fillRect(cx - 72, cy + 28, 144, 40);
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(cx - 5, cy - 102, 10, 40);
+  ctx.beginPath();
+  ctx.arc(cx, cy - 104, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp gold crest arc labels
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fef3c7';
+  ctx.font = '800 38px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('MANIPAL', cx, cy - 138);
+  ctx.font = '800 34px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('JAIPUR', cx, cy + 120);
+  ctx.fillStyle = '#fcd34d';
+  ctx.font = '700 22px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('EST. 2011', cx, cy + 152);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function buildDatePalm(
+  parent: THREE.Object3D,
+  x: number,
+  baseY: number,
+  z: number,
+  scale: number,
+  rotY: number,
+  m: MaterialsPalette,
+  leanRad = 0
+): void {
+  const g = new THREE.Group();
+  g.position.set(x, baseY, z);
+  g.rotation.y = rotY;
+  g.rotation.z = leanRad;
+  g.scale.setScalar(scale);
+
+  const barkDark = new THREE.MeshStandardMaterial({ color: 0x6b4c33, roughness: 0.92, metalness: 0.02 });
+  const barkRing = new THREE.MeshStandardMaterial({ color: 0x8d6a4c, roughness: 0.9, metalness: 0.02 });
+  const frondMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e2f,
+    roughness: 0.78,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+  const frondBright = new THREE.MeshStandardMaterial({
+    color: 0x4f893b,
+    roughness: 0.76,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+
+  // Ringed date palm trunk (11 tapered stacked segments w/ alternating bark ridges)
+  const segCount = 11;
+  const segH = 0.64;
+  for (let i = 0; i < segCount; i++) {
+    const f = i / segCount;
+    const rb = 0.34 - f * 0.1;
+    const rt = 0.36 - f * 0.095;
+    addCyl(g, rt, rb, segH - 0.08, 10, barkDark, 0, i * segH + segH * 0.45, 0, true, true);
+    addCyl(g, rt + 0.045, rb + 0.02, 0.14, 10, barkRing, 0, (i + 1) * segH - 0.04, 0, false, true);
+  }
+  const crownY = segCount * segH;
+  addCyl(g, 0.24, 0.31, 0.55, 10, m.trunk, 0, crownY + 0.18, 0);
+
+  // 14 radial arched date palm frond blades in two lush drooping tiers
+  const frondCount = 14;
+  for (let i = 0; i < frondCount; i++) {
+    const isUpper = i % 2 === 0;
+    const a = (i / frondCount) * Math.PI * 2;
+    const len = isUpper ? 3.2 : 3.7;
+    const lift = isUpper ? 1.55 : 0.72;
+    const droop = isUpper ? 1.65 : 2.15;
+    const segs = 6;
+    const widths = [0.09, 0.32, 0.42, 0.38, 0.24, 0.1, 0.01];
+    const verts: number[] = [];
+    const pts: Array<{ r: number; y: number; w: number }> = [];
+    for (let s = 0; s <= segs; s++) {
+      const f = s / segs;
+      pts.push({
+        r: f * len,
+        y: Math.sin(f * Math.PI * 0.75) * lift - f * f * droop,
+        w: widths[s],
+      });
+    }
+    for (let s = 0; s < segs; s++) {
+      const p0 = pts[s];
+      const p1 = pts[s + 1];
+      const p0L = [p0.r, p0.y - 0.11, -p0.w];
+      const p0M = [p0.r, p0.y + 0.06, 0];
+      const p0R = [p0.r, p0.y - 0.11, p0.w];
+      const p1L = [p1.r, p1.y - 0.11, -p1.w];
+      const p1M = [p1.r, p1.y + 0.06, 0];
+      const p1R = [p1.r, p1.y - 0.11, p1.w];
+      verts.push(...p0M, ...p1M, ...p0L, ...p0L, ...p1M, ...p1L);
+      verts.push(...p0M, ...p0R, ...p1M, ...p0R, ...p1R, ...p1M);
+    }
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    fg.computeVertexNormals();
+    const blade = new THREE.Mesh(fg, isUpper ? frondBright : frondMat);
+    blade.position.y = crownY + 0.32;
+    blade.rotation.y = a;
+    g.add(blade);
+  }
+  parent.add(g);
+}
+
+function buildYellowFlowerPot(
+  parent: THREE.Object3D,
+  x: number,
+  baseY: number,
+  z: number,
+  scale: number,
+  isPalm: boolean,
+  potMat: THREE.Material,
+  m: MaterialsPalette
+): void {
+  const g = new THREE.Group();
+  g.position.set(x, baseY, z);
+  g.scale.setScalar(scale);
+
+  addCyl(g, 0.42, 0.34, 0.58, 16, potMat, 0, 0.29, 0, false, true);
+  addCyl(g, 0.47, 0.44, 0.1, 16, potMat, 0, 0.57, 0, false, true);
+  addCyl(g, 0.38, 0.38, 0.06, 12, m.trunk, 0, 0.6, 0, false, true);
+
+  if (isPalm) {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.95, 5), i % 2 === 0 ? m.foliage : m.foliageLight);
+      frond.position.set(Math.cos(a) * 0.28, 0.94, Math.sin(a) * 0.28);
+      frond.rotation.z = -Math.cos(a) * 0.72;
+      frond.rotation.x = Math.sin(a) * 0.72;
+      g.add(frond);
+    }
+  } else {
+    const puffs: ReadonlyArray<readonly [number, number, number, number, THREE.Material]> = [
+      [0, 0.92, 0, 0.38, m.foliage],
+      [0.2, 0.84, 0.14, 0.25, m.foliageLight],
+      [-0.2, 0.86, -0.14, 0.26, m.foliageLight],
+      [0.08, 1.08, -0.1, 0.22, m.bougainvillea],
+    ];
+    for (const [px, py, pz, pr, mat] of puffs) {
+      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(pr, 1), mat);
+      mesh.position.set(px, py, pz);
+      g.add(mesh);
+    }
+  }
+  parent.add(g);
+}
+
+function buildVintageTwinLamp(
+  parent: THREE.Object3D,
+  x: number,
+  baseY: number,
+  z: number,
+  rotY: number,
+  greenMat: THREE.Material,
+  m: MaterialsPalette
+): void {
+  const g = new THREE.Group();
+  g.position.set(x, baseY, z);
+  g.rotation.y = rotY;
+
+  addCyl(g, 0.24, 0.32, 0.35, 12, greenMat, 0, 0.175, 0, false, true);
+  addCyl(g, 0.14, 0.22, 0.65, 12, greenMat, 0, 0.65, 0, false, true);
+  addCyl(g, 0.08, 0.12, 3.6, 10, greenMat, 0, 2.75, 0, true, true);
+  addCyl(g, 0.16, 0.16, 0.12, 12, m.gold, 0, 4.42, 0);
+  addCyl(g, 0.06, 0.09, 0.35, 8, greenMat, 0, 4.65, 0);
+  const topFin = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.24, 8), m.gold);
+  topFin.position.set(0, 4.92, 0);
+  g.add(topFin);
+
+  // Twin curved scroll arms + opal globes
+  for (const side of [-1, 1] as const) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 4.35, 0),
+      new THREE.Vector3(side * 0.34, 4.62, 0),
+      new THREE.Vector3(side * 0.72, 4.48, 0),
+      new THREE.Vector3(side * 0.76, 4.24, 0),
+    ]);
+    const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.035, 6, false), greenMat);
+    g.add(arm);
+    addCyl(g, 0.14, 0.08, 0.09, 10, greenMat, side * 0.76, 4.18, 0);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), m.lampBulb);
+    globe.position.set(side * 0.76, 4.42, 0);
+    g.add(globe);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 10), greenMat);
+    cap.position.set(side * 0.76, 4.66, 0);
+    g.add(cap);
+  }
+  parent.add(g);
+}
+
 function buildTrussSpan(
   parent: THREE.Object3D,
   p0: THREE.Vector3,
@@ -1303,21 +1567,30 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     addWallSegment(85.1, 128.0, 85.1, 134.0, 0.14, 0, 2.2, 'dome_north_rail_w');
     addWallSegment(98.9, 128.0, 98.9, 134.0, 0.14, 0, 2.2, 'dome_north_rail_e');
 
-    // --- EXTERIOR SOUTH (VIP PORTICO) ENTRY STEPS: x∈[86,98], z∈[170,176], y=0→1.2m ---
-    const southStepCount = 6;
+    // --- EXTERIOR SOUTH (VIP PORTICO) SWEEPING RED-TERRACOTTA STAIR CASCADE: x∈[86,98], z∈[170,176], y=0→1.2m ---
+    const southStepCount = 8;
     const southStepH = domePlinthY / southStepCount;
     const southStepD = 6.0 / southStepCount;
     for (let i = 0; i < southStepCount; i++) {
       const sh = (i + 1) * southStepH;
       const sz = 176 - (i + 0.5) * southStepD;
       const frontZ = 176 - i * southStepD;
-      addBox(domeGroup, 12.0, sh, southStepD + 0.04, m.sandstoneLight, 92.0, sh * 0.5, sz, false, true);
-      addBox(domeGroup, 12.02, 0.045, 0.14, m.graniteDark, 92.0, sh + 0.005, frontZ - 0.05, false, true);
+      const cascadeW = 12.0 + Math.max(0, 2 - i) * 0.45;
+      addBox(domeGroup, cascadeW, sh, southStepD + 0.05, m.sandstoneDark, 92.0, sh * 0.5, sz, false, true);
+      addBox(domeGroup, cascadeW + 0.04, 0.042, 0.12, m.sandstoneLight, 92.0, sh + 0.004, frontZ - 0.05, false, true);
     }
     buildSteelHandrail(domeGroup, 86.1, 0, 175.95, 86.1, domePlinthY, 170.1, brushedSteel, 0.96, 4);
     buildSteelHandrail(domeGroup, 97.9, 0, 175.95, 97.9, domePlinthY, 170.1, brushedSteel, 0.96, 4);
     addWallSegment(86.1, 170.0, 86.1, 176.0, 0.14, 0, 2.2, 'dome_south_rail_w');
     addWallSegment(97.9, 170.0, 97.9, 176.0, 0.14, 0, 2.2, 'dome_south_rail_e');
+
+    // Two neat diagonal rows of 6 yellow cylindrical flower pots flanking the sweeping South stair cascade
+    const yellowPotMat = new THREE.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.42, metalness: 0.05 });
+    for (let pi = 0; pi < 6; pi++) {
+      const pz = 176.6 + pi * 0.92;
+      buildYellowFlowerPot(domeGroup, 85.2 - pi * 0.72, 0, pz, 0.92 + (pi % 2) * 0.08, pi % 2 === 1, yellowPotMat, m);
+      buildYellowFlowerPot(domeGroup, 98.8 + pi * 0.72, 0, pz, 0.92 + (pi % 2) * 0.08, pi % 2 === 1, yellowPotMat, m);
+    }
 
     // --- EXTERIOR RIGHT-SIDE (EAST) STAIRS: x∈[110.5,117.5], z∈[126,134], y=0→1.2m ---
     //     + Raised East Colonnade Landing: x∈[110.5,117.5], z∈[134,146], y=1.2m
@@ -1409,6 +1682,38 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
       { bg: '#201512', fg: '#fff3d6', accent: '#f0b14d', border: true },
       m,
       0.26
+    );
+
+    // Crisp architectural wall lettering "Administrative Block" on West wing gable facing I ♥ MANIPAL (-27, 137)
+    // Edge [2.8, 183.8] -> [0.3, 152.7], midpoint (1.55, 168.25), outward West normal (-0.9968, +0.0801)
+    buildSignBoard(
+      domeGroup,
+      'Administrative Block',
+      '',
+      1.39,
+      14.2,
+      168.26,
+      18.0,
+      2.0,
+      Math.atan2(-0.9968, 0.0801),
+      { bg: '#e9d8be', fg: '#241812', accent: '#241812', border: false },
+      m,
+      0.04
+    );
+    // Matching clean upper fascia lettering on North wing edge [8.2, 153.8] -> [61.9, 149.1] (above oculus row)
+    buildSignBoard(
+      domeGroup,
+      'Administrative Block',
+      '',
+      34.98,
+      14.6,
+      151.27,
+      16.0,
+      1.65,
+      Math.atan2(-0.0872, -0.9962),
+      { bg: '#e9d8be', fg: '#241812', accent: '#241812', border: false },
+      m,
+      0.04
     );
   }
 
@@ -1663,66 +1968,213 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
       buildBlockFasciaText(root, 'NBC COMPLEX', -152.0, b.height + 1.3, -52.0, 13.0, 1.7, 1.32, '#1e1614');
     } else if (b.category === 'knowledge') {
       // ENTERABLE New Knowledge Centre (id = 1581553392) — NO solid polygon collider!
+      // Contemporary Jaipur sandstone + warm teak wood-slat + sunlit sky-glass library
       const kcPoly = ensureWindingXZ(b.polygon);
-      // Ground floor open along edge 13 ([166.5,85.2] -> [153.7,46.7])
-      const kcGround = createExtrudedPolygonMesh(kcPoly, 5.4, m.glassFacade, roofSlate, {
+      const kcSkyGlass = new THREE.MeshStandardMaterial({
+        color: 0x73b0d4,
+        emissive: new THREE.Color(0x3a6a8c),
+        emissiveIntensity: 0.16,
+        roughness: 0.14,
+        metalness: 0.55,
+        transparent: true,
+        opacity: 0.64,
+        side: THREE.DoubleSide,
+      });
+      const kcWoodSlatMat = new THREE.MeshStandardMaterial({
+        map: createWoodSlatCladdingTexture(6, 1),
+        roughness: 0.58,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+      });
+
+      // Ground tier glazing (y = 0 .. 4.6), open along edge 13 ([166.5,85.2] -> [153.7,46.7])
+      const kcGround = createExtrudedPolygonMesh(kcPoly, 4.6, kcSkyGlass, roofSlate, {
         baseY: 0,
         skipWallIndices: new Set([13]),
-        plinthMat: m.darkMetal,
+        skipRoof: true,
+        plinthMat: m.sandstoneDark,
         plinthHeight: 0.25,
         floorCount: 1,
         castShadow: false,
         receiveShadow: true,
         uvScaleU: 10,
-        uvScaleV: 5.4,
+        uvScaleV: 4.6,
       });
       root.add(kcGround);
 
-      // Upper 2 floors (y = 5.4 .. 13.4) fully enclosed with dramatic cantilevered roof overhang
-      const kcUpper = createExtrudedPolygonMesh(kcPoly, 8.0, m.glassFacade, roofSlate, {
-        baseY: 5.4,
-        chajjaMat: m.darkMetal,
-        parapetMat: m.darkMetal,
+      // Upper glazing wall behind sculpted sandstone spandrels (y = 4.6 .. 11.2)
+      const kcUpper = createExtrudedPolygonMesh(kcPoly, 6.6, kcSkyGlass, roofSlate, {
+        baseY: 4.6,
+        skipRoof: true,
+        chajjaMat: m.sandstoneLight,
         floorCount: 2,
-        chajjaOverhang: 0.72,
+        chajjaOverhang: 0.45,
         castShadow: true,
         receiveShadow: true,
         uvScaleU: 10,
-        uvScaleV: 4.5,
+        uvScaleV: 3.8,
       });
       root.add(kcUpper);
 
-      const kcOverhang = createExtrudedPolygonMesh(expandPolygon(kcPoly, 1.35), 0.45, m.darkMetal, roofSlate, {
-        baseY: 13.25,
-        castShadow: false,
-        receiveShadow: true,
-      });
-      root.add(kcOverhang);
+      // Sculpted Jaipur sandstone horizontal spandrel bands wrapping the glass
+      const kcSpandrelPoly = expandPolygon(kcPoly, 0.18);
+      const spandrelBands: ReadonlyArray<readonly [number, number]> = [
+        [4.6, 0.85], // 1st floor slab fascia
+        [8.45, 0.72], // 2nd floor slab fascia
+        [10.75, 0.62], // lower cornice below clerestory crown
+      ];
+      for (const [bandY, bandH] of spandrelBands) {
+        const band = createExtrudedPolygonMesh(kcSpandrelPoly, bandH, m.sandstoneLight, roofSlate, {
+          baseY: bandY,
+          skipRoof: true,
+          castShadow: false,
+          receiveShadow: true,
+        });
+        root.add(band);
+      }
 
-      // Rhythmic dark-charcoal vertical aluminum louver fins (spacing = 2.6m)
-      // width=0.62 projects perpendicular to wall; depth=0.22 is thin along wall tangent!
-      // Edges 0..12 full height; edge 13 starts at y=5.4 so fins never block the entrance!
-      const kcFinPoly = expandPolygon(kcPoly, 0.26);
-      createPerimeterVerticalFins(root, kcFinPoly, 0.25, 13.0, 2.6, 0.62, 0.22, m.darkMetal, new Set([13]));
+      // Warm cedar-terracotta horizontal louver accent slats across mid-facade window bays (y = 6.2..7.8, skip edge 13)
+      const kcCedarSlatMat = new THREE.MeshStandardMaterial({
+        color: 0xa45032,
+        roughness: 0.62,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      });
+      const kcLouverPoly = expandPolygon(kcPoly, 0.24);
+      for (const slatY of [6.24, 6.6, 6.96, 7.32, 7.68]) {
+        const louverBand = createExtrudedPolygonMesh(kcLouverPoly, 0.14, kcCedarSlatMat, roofSlate, {
+          baseY: slatY,
+          skipWallIndices: new Set([13]),
+          skipRoof: true,
+          castShadow: false,
+          receiveShadow: true,
+        });
+        root.add(louverBand);
+      }
+
+      // Sculpted warm terracotta-red curved corner core tower wrapping vertices 9..12 (y = 0..13.95)
+      const kcTerracottaMat = new THREE.MeshStandardMaterial({
+        color: 0xb9472e,
+        roughness: 0.72,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      });
+      const kcTowerOuterPoly = expandPolygon(kcPoly, 0.68);
+      const kcTowerInnerPoly = expandPolygon(kcPoly, 0.08);
+      const cornerCtrlOuter = [9, 10, 11, 12].map(
+        (idx) => new THREE.Vector3(kcTowerOuterPoly[idx][0], 0, kcTowerOuterPoly[idx][1])
+      );
+      const cornerCtrlInner = [9, 10, 11, 12].map(
+        (idx) => new THREE.Vector3(kcTowerInnerPoly[idx][0], 0, kcTowerInnerPoly[idx][1])
+      );
+      const outerCurve = new THREE.CatmullRomCurve3(cornerCtrlOuter);
+      const innerCurve = new THREE.CatmullRomCurve3(cornerCtrlInner);
+      const curveSegs = 24;
+      const towerH = 13.95;
+      const towerPos: number[] = [];
+      for (let ci = 0; ci < curveSegs; ci++) {
+        const t0 = ci / curveSegs;
+        const t1 = (ci + 1) / curveSegs;
+        const o0 = outerCurve.getPoint(t0);
+        const o1 = outerCurve.getPoint(t1);
+        const n0 = innerCurve.getPoint(t0);
+        const n1 = innerCurve.getPoint(t1);
+        // Outer curved terracotta shell
+        towerPos.push(o0.x, 0, o0.z, o1.x, 0, o1.z, o1.x, towerH, o1.z);
+        towerPos.push(o0.x, 0, o0.z, o1.x, towerH, o1.z, o0.x, towerH, o0.z);
+        // Top cap closing thickness
+        towerPos.push(n0.x, towerH, n0.z, o0.x, towerH, o0.z, o1.x, towerH, o1.z);
+        towerPos.push(n0.x, towerH, n0.z, o1.x, towerH, o1.z, n1.x, towerH, n1.z);
+      }
+      // End caps at vertices 9 and 12
+      const oStart = outerCurve.getPoint(0);
+      const nStart = innerCurve.getPoint(0);
+      towerPos.push(nStart.x, 0, nStart.z, oStart.x, 0, oStart.z, oStart.x, towerH, oStart.z);
+      towerPos.push(nStart.x, 0, nStart.z, oStart.x, towerH, oStart.z, nStart.x, towerH, nStart.z);
+      const oEnd = outerCurve.getPoint(1);
+      const nEnd = innerCurve.getPoint(1);
+      towerPos.push(oEnd.x, 0, oEnd.z, nEnd.x, 0, nEnd.z, nEnd.x, towerH, nEnd.z);
+      towerPos.push(oEnd.x, 0, oEnd.z, nEnd.x, towerH, nEnd.z, oEnd.x, towerH, oEnd.z);
+      const towerGeo = new THREE.BufferGeometry();
+      towerGeo.setAttribute('position', new THREE.Float32BufferAttribute(towerPos, 3));
+      towerGeo.computeVertexNormals();
+      const kcCornerTower = new THREE.Mesh(towerGeo, kcTerracottaMat);
+      kcCornerTower.castShadow = true;
+      kcCornerTower.receiveShadow = true;
+      root.add(kcCornerTower);
+      // Smooth rounded vertical pilasters capping ends & subtle white parapet coping ring on corner core tower
+      addCyl(root, 0.36, 0.36, towerH, 12, kcTerracottaMat, oStart.x, towerH * 0.5, oStart.z);
+      addCyl(root, 0.36, 0.36, towerH, 12, kcTerracottaMat, oEnd.x, towerH * 0.5, oEnd.z);
+      for (const bandY of [4.6, 8.45, 13.95]) {
+        const trimPts = outerCurve.getPoints(18).map((p) => new THREE.Vector3(p.x, bandY + 0.08, p.z));
+        const trimGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trimPts), 22, bandY > 13 ? 0.14 : 0.09, 6, false);
+        root.add(new THREE.Mesh(trimGeo, m.sandstoneLight));
+      }
+
+      // Sculpted protruding Jaipur sandstone vertical architectural fins (spacing = 3.2m)
+      // Edges 0..12 run y = 0.25..11.35; edge 13 starts at y = 4.6 so fins never block the entrance!
+      const kcFinPoly = expandPolygon(kcPoly, 0.34);
+      createPerimeterVerticalFins(root, kcFinPoly, 0.25, 11.1, 3.2, 0.68, 0.28, m.sandstoneLight, new Set([13]));
       const e13a = kcFinPoly[13];
       const e13b = kcFinPoly[0];
       const e13dx = e13b[0] - e13a[0];
       const e13dz = e13b[1] - e13a[1];
       const e13len = Math.hypot(e13dx, e13dz);
-      const e13count = Math.floor(e13len / 2.6);
+      const e13count = Math.floor(e13len / 3.2);
       const e13angle = Math.atan2(e13dx, e13dz);
-      const fin13Inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 7.85, 0.22), m.darkMetal, Math.max(1, e13count - 1));
-      const finDummy = new THREE.Object3D();
-      for (let fi = 1; fi < e13count; fi++) {
-        const ft = fi / e13count;
-        finDummy.position.set(e13a[0] + e13dx * ft, 5.4 + 7.85 * 0.5, e13a[1] + e13dz * ft);
-        finDummy.rotation.set(0, e13angle, 0);
-        finDummy.scale.set(1, 1, 1);
-        finDummy.updateMatrix();
-        fin13Inst.setMatrixAt(fi - 1, finDummy.matrix);
+      if (e13count > 1) {
+        const fin13Inst = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(0.68, 6.75, 0.28),
+          m.sandstoneLight,
+          e13count - 1
+        );
+        const finDummy = new THREE.Object3D();
+        for (let fi = 1; fi < e13count; fi++) {
+          const ft = fi / e13count;
+          finDummy.position.set(e13a[0] + e13dx * ft, 4.6 + 6.75 * 0.5, e13a[1] + e13dz * ft);
+          finDummy.rotation.set(0, e13angle, 0);
+          finDummy.scale.set(1, 1, 1);
+          finDummy.updateMatrix();
+          fin13Inst.setMatrixAt(fi - 1, finDummy.matrix);
+        }
+        fin13Inst.instanceMatrix.needsUpdate = true;
+        root.add(fin13Inst);
       }
-      fin13Inst.instanceMatrix.needsUpdate = true;
-      root.add(fin13Inst);
+
+      // Clerestory glass lantern crown (y = 11.2 .. 13.45) + dark-bronze vertical mullions
+      const kcClerestory = createExtrudedPolygonMesh(kcPoly, 2.25, kcSkyGlass, roofSlate, {
+        baseY: 11.2,
+        skipRoof: true,
+        castShadow: false,
+        receiveShadow: true,
+        uvScaleU: 8,
+        uvScaleV: 2.25,
+      });
+      root.add(kcClerestory);
+      createPerimeterVerticalFins(root, kcPoly, 11.2, 2.25, 2.8, 0.22, 0.14, m.darkMetal);
+
+      // Sculptural overhanging Jaipur sandstone & white roof slab capping cleanly at y = 13.45 .. 13.95
+      // (strictly above interior ceiling mural at y = 12.75 so zero Z-fighting!)
+      const kcRoofPoly = expandPolygon(kcPoly, 1.5);
+      const kcRoofSlab = createExtrudedPolygonMesh(kcRoofPoly, 0.5, m.sandstoneLight, m.whitePlaster, {
+        baseY: 13.45,
+        parapetMat: m.whitePlaster,
+        castShadow: false,
+        receiveShadow: true,
+      });
+      root.add(kcRoofSlab);
+      const soffitShape = new THREE.Shape();
+      soffitShape.moveTo(kcRoofPoly[0][0], kcRoofPoly[0][1]);
+      for (let si = 1; si < kcRoofPoly.length; si++) {
+        soffitShape.lineTo(kcRoofPoly[si][0], kcRoofPoly[si][1]);
+      }
+      soffitShape.closePath();
+      const soffitGeo = new THREE.ShapeGeometry(soffitShape);
+      soffitGeo.rotateX(Math.PI / 2);
+      const kcRoofSoffit = new THREE.Mesh(soffitGeo, m.sandstoneLight);
+      kcRoofSoffit.position.y = 13.45;
+      kcRoofSoffit.receiveShadow = true;
+      root.add(kcRoofSoffit);
 
       // Register solid wall colliders on edges 0..12 (full height 0..13.5)
       for (let ei = 0; ei < 13; ei++) {
@@ -1732,7 +2184,7 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
       }
 
       // Edge 13: [166.5, 85.2] -> [153.7, 46.7] (len 40.57m, midpoint 160.1, 65.95)
-      // Two solid glazed wing walls leaving a 6.8m clear open entrance centered at midpoint!
+      // Two solid sandstone-dado & sky-glass wing walls leaving a 6.8m clear open entrance!
       const k13a = kcPoly[13];
       const k13b = kcPoly[0];
       const kdx = k13b[0] - k13a[0];
@@ -1751,95 +2203,169 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
       const p2z = kMidZ + kuz * doorHalf;
       const kFaceYaw = Math.atan2(knx, knz); // local +Z faces outward along (knx, knz)
 
-      // South & North flanking glazed wing walls
+      // South & North flanking wing walls: sandstone dado (y = 0..0.95) + sky-glass (y = 0.95..4.6) + sandstone pilasters
       const wingSpecs: Array<[number, number, number, number, string]> = [
         [k13a[0], k13a[1], p1x, p1z, 'knowledge_edge_13_s'],
         [p2x, p2z, k13b[0], k13b[1], 'knowledge_edge_13_n'],
       ];
       for (const [ax, az, bx, bz, lbl] of wingSpecs) {
         const wLen = Math.hypot(bx - ax, bz - az);
-        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(wLen, 5.4, 0.28), m.glassFacade);
-        wMesh.position.set((ax + bx) * 0.5, 2.7, (az + bz) * 0.5);
-        wMesh.rotation.y = -Math.atan2(bz - az, bx - ax);
+        const wMidX = (ax + bx) * 0.5;
+        const wMidZ = (az + bz) * 0.5;
+        const wRotY = -Math.atan2(bz - az, bx - ax);
+
+        const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(wLen + 0.1, 0.24, 0.42), m.sandstoneDark);
+        basePlinth.position.set(wMidX, 0.12, wMidZ);
+        basePlinth.rotation.y = wRotY;
+        basePlinth.receiveShadow = true;
+        root.add(basePlinth);
+
+        const dadoWall = new THREE.Mesh(new THREE.BoxGeometry(wLen, 0.95, 0.34), m.sandstone);
+        dadoWall.position.set(wMidX, 0.475, wMidZ);
+        dadoWall.rotation.y = wRotY;
+        dadoWall.receiveShadow = true;
+        root.add(dadoWall);
+
+        const dadoSill = new THREE.Mesh(new THREE.BoxGeometry(wLen + 0.12, 0.1, 0.46), m.sandstoneLight);
+        dadoSill.position.set(wMidX, 0.95, wMidZ);
+        dadoSill.rotation.y = wRotY;
+        dadoSill.receiveShadow = true;
+        root.add(dadoSill);
+
+        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(wLen, 3.65, 0.26), kcSkyGlass);
+        wMesh.position.set(wMidX, 0.95 + 3.65 * 0.5, wMidZ);
+        wMesh.rotation.y = wRotY;
         wMesh.receiveShadow = true;
         root.add(wMesh);
 
-        const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(wLen + 0.1, 0.26, 0.42), m.darkMetal);
-        basePlinth.position.set((ax + bx) * 0.5, 0.13, (az + bz) * 0.5);
-        basePlinth.rotation.y = -Math.atan2(bz - az, bx - ax);
-        root.add(basePlinth);
-
-        const mullCount = Math.max(2, Math.floor(wLen / 2.6));
-        for (let mi = 0; mi <= mullCount; mi++) {
-          const mf = mi / mullCount;
-          const mCol = addBox(root, 0.22, 5.4, 0.44, m.darkMetal, ax + (bx - ax) * mf, 2.7, az + (bz - az) * mf);
-          mCol.rotation.y = kFaceYaw;
+        const pilasterCount = Math.max(2, Math.floor(wLen / 3.0));
+        for (let mi = 0; mi <= pilasterCount; mi++) {
+          const mf = mi / pilasterCount;
+          const pCol = addBox(
+            root,
+            0.34,
+            4.6,
+            0.52,
+            m.sandstoneLight,
+            ax + (bx - ax) * mf,
+            2.3,
+            az + (bz - az) * mf,
+            false,
+            true
+          );
+          pCol.rotation.y = kFaceYaw;
         }
-        addWallSegment(ax, az, bx, bz, 0.35, 0, 5.4, lbl);
+        addWallSegment(ax, az, bx, bz, 0.35, 0, 4.6, lbl);
       }
 
-      // Sleek cantilevered entrance canopy, open glass sliding panels, & low entry step
+      // Grand sunlit cantilevered portico, wood-slat soffit, planters, benches & architectural signage
       const kcEntry = new THREE.Group();
       kcEntry.position.set(kMidX, 0, kMidZ);
       kcEntry.rotation.y = kFaceYaw;
       root.add(kcEntry);
 
-      // Low 2-step granite entry threshold (y = 0 -> 0.25m)
-      addBox(kcEntry, 9.6, 0.125, 2.6, m.graniteDark, 0, 0.0625, 1.3, false, true);
-      addBox(kcEntry, 8.8, 0.125, 1.7, m.concrete, 0, 0.1875, 0.85, false, true);
+      // Wide 2-step welcoming granite & Jaipur sandstone entry plaza (width = 12.6m, y = 0 -> 0.25m, z = 0..2.8m)
+      addBox(kcEntry, 12.6, 0.125, 2.8, m.graniteDark, 0, 0.0625, 1.4, false, true);
+      addBox(kcEntry, 9.4, 0.125, 1.8, m.sandstoneLight, 0, 0.1875, 0.9, false, true);
 
-      // Transom glass & charcoal door frame above the 6.8m clear opening
-      addBox(kcEntry, 6.8, 1.4, 0.26, m.glassFacade, 0, 4.7, 0);
-      addBox(kcEntry, 7.1, 0.2, 0.48, m.darkMetal, 0, 3.95, 0);
-      addBox(kcEntry, 0.24, 4.0, 0.48, m.darkMetal, -3.4, 2.0, 0);
-      addBox(kcEntry, 0.24, 4.0, 0.48, m.darkMetal, 3.4, 2.0, 0);
+      // Sandstone portal jambs flanking the 6.8m clear opening & warm teak wood-slat lintel header (y = 3.95..4.6)
+      addBox(kcEntry, 0.28, 4.6, 0.52, m.sandstoneLight, -3.54, 2.3, 0, false, true);
+      addBox(kcEntry, 0.28, 4.6, 0.52, m.sandstoneLight, 3.54, 2.3, 0, false, true);
+      addBox(kcEntry, 7.16, 0.14, 0.48, m.darkMetal, 0, 3.92, 0);
+      addBox(kcEntry, 7.08, 0.65, 0.42, kcWoodSlatMat, 0, 4.275, 0.04, false, true);
 
-      // Wide open glass sliding door panels pulled cleanly aside (±3.05m -> generous open center!)
+      // Wide open glass sliding door panels pulled cleanly aside (±3.1m -> full open center!)
       for (const side of [-1, 1] as const) {
-        addBox(kcEntry, 0.1, 3.65, 1.05, m.glassFacade, side * 3.05, 2.08, 0.55);
-        addBox(kcEntry, 0.12, 0.12, 1.08, m.darkMetal, side * 3.05, 3.88, 0.55);
-        addBox(kcEntry, 0.12, 0.12, 1.08, m.darkMetal, side * 3.05, 0.3, 0.55);
+        addBox(kcEntry, 0.1, 3.65, 1.05, kcSkyGlass, side * 3.1, 2.08, 0.58);
+        addBox(kcEntry, 0.12, 0.12, 1.1, m.darkMetal, side * 3.1, 3.88, 0.58);
+        addBox(kcEntry, 0.12, 0.12, 1.1, m.darkMetal, side * 3.1, 0.3, 0.58);
+        addBox(kcEntry, 0.12, 3.65, 0.08, m.darkMetal, side * 3.1, 2.08, 1.08);
       }
 
-      // Dramatic cantilevered charcoal-steel canopy projecting 4.6m outward + recessed glow strips
-      addBox(kcEntry, 10.6, 0.36, 4.6, m.darkMetal, 0, 4.65, 2.3, true, true);
-      addBox(kcEntry, 9.6, 0.08, 3.4, m.whitePlaster, 0, 4.46, 2.1);
-      addBox(kcEntry, 7.2, 0.06, 0.16, m.fluorescent, 0, 4.42, 2.4);
-      addBox(kcEntry, 7.2, 0.06, 0.16, m.fluorescent, 0, 4.42, 1.2);
+      // Dramatic cantilevered Jaipur sandstone fascia + warm teak wood-slat underside canopy
+      addBox(kcEntry, 13.4, 0.36, 5.0, m.sandstoneLight, 0, 4.65, 2.5, true, true);
+      addBox(kcEntry, 13.56, 0.08, 5.12, m.darkMetal, 0, 4.86, 2.52);
+      addBox(kcEntry, 13.52, 0.07, 0.1, m.darkMetal, 0, 4.49, 5.01);
+      addBox(kcEntry, 12.8, 0.06, 4.6, kcWoodSlatMat, 0, 4.46, 2.38, false, true);
+      addBox(kcEntry, 9.8, 0.04, 0.16, m.fluorescent, 0, 4.425, 3.3);
+      addBox(kcEntry, 9.8, 0.04, 0.16, m.fluorescent, 0, 4.425, 2.2);
+      addBox(kcEntry, 9.8, 0.04, 0.16, m.fluorescent, 0, 4.425, 1.1);
+
+      // Two sleek bronze/sandstone portico columns wide clear of the doorway (x = ±5.6m, z = 4.2m)
       for (const side of [-1, 1] as const) {
-        addCyl(kcEntry, 0.14, 0.16, 4.5, 10, m.darkMetal, side * 4.5, 2.25, 3.9, true, true);
-        const [colWx, colWz] = localToWorldXZ(kMidX, kMidZ, kFaceYaw, side * 4.5, 3.9);
-        addBoxCollider(colWx, 2.25, colWz, 0.44, 4.5, 0.44, `knowledge_canopy_col_${side < 0 ? 'w' : 'e'}`);
+        addBox(kcEntry, 0.56, 0.85, 0.56, m.sandstoneLight, side * 5.6, 0.425, 4.2, true, true);
+        addBox(kcEntry, 0.62, 0.1, 0.62, m.sandstoneDark, side * 5.6, 0.86, 4.2);
+        addCyl(kcEntry, 0.18, 0.21, 3.55, 14, m.darkMetal, side * 5.6, 2.66, 4.2, true, true);
+        addCyl(kcEntry, 0.28, 0.2, 0.18, 14, m.sandstoneLight, side * 5.6, 4.4, 4.2);
+        const [colWx, colWz] = localToWorldXZ(kMidX, kMidZ, kFaceYaw, side * 5.6, 4.2);
+        addBoxCollider(colWx, 2.25, colWz, 0.62, 4.5, 0.62, `knowledge_canopy_col_${side < 0 ? 'w' : 'e'}`);
+
+        // Stepped sandstone planter with lush foliage puffs (x = ±6.6m, z = 2.6m)
+        const px = side * 6.6;
+        const pz = 2.6;
+        addBox(kcEntry, 1.15, 0.42, 1.75, m.sandstoneDark, px, 0.21, pz, false, true);
+        addBox(kcEntry, 1.02, 0.58, 1.6, m.sandstoneLight, px, 0.42 + 0.12, pz, false, true);
+        addBox(kcEntry, 0.82, 0.08, 1.4, m.trunk, px, 0.82, pz);
+        const puffSpecs: ReadonlyArray<readonly [number, number, number, number, THREE.Material]> = [
+          [0, 1.14, 0, 0.44, m.foliage],
+          [-0.18, 1.08, -0.45, 0.36, m.foliageLight],
+          [0.16, 1.06, 0.44, 0.38, m.foliage],
+          [0.12, 1.38, -0.15, 0.3, m.foliageLight],
+          [-0.14, 1.34, 0.24, 0.26, m.bougainvillea],
+        ];
+        for (const [ox, oy, oz, rad, mat] of puffSpecs) {
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 1), mat);
+          puff.position.set(px + ox, oy, pz + oz);
+          puff.receiveShadow = true;
+          kcEntry.add(puff);
+        }
+
+        // Flanking wooden bench resting cleanly on lower granite step (x = ±5.6m, z = 2.0m, facing inward)
+        const bench = new THREE.Group();
+        bench.position.set(side * 5.6, 0.125, 2.0);
+        bench.rotation.y = -side * Math.PI * 0.5;
+        addBox(bench, 1.56, 0.07, 0.48, m.wood, 0, 0.46, 0, false, true);
+        addBox(bench, 1.56, 0.32, 0.06, m.wood, 0, 0.72, -0.22, false, true);
+        for (const lx of [-0.62, 0.62]) {
+          addBox(bench, 0.08, 0.46, 0.44, m.darkMetal, lx, 0.23, 0);
+          addBox(bench, 0.06, 0.38, 0.06, m.darkMetal, lx, 0.66, -0.22);
+        }
+        kcEntry.add(bench);
       }
 
-      // Canopy fascia signboard & bold illuminated roofline fascia signage facing I ♥ MANIPAL promenade
+      // Roofline signage support struts anchored into overhanging slab
+      for (const sx of [-6.5, 6.5]) {
+        addBox(kcEntry, 0.22, 1.1, 0.24, m.darkMetal, sx, 14.3, 1.35);
+      }
+
+      // Warm bronze-brown & ivory/gold architectural signage facing I ♥ MANIPAL promenade
       buildSignBoard(
         kcEntry,
         'KNOWLEDGE CENTRE',
-        'DIGITAL LIBRARY  •  INNOVATION HUB',
+        'CENTRAL LIBRARY  •  INNOVATION HUB',
         0,
-        4.72,
-        4.68,
-        8.6,
-        0.92,
+        4.78,
+        5.08,
+        9.4,
+        0.96,
         0,
-        { bg: '#111827', fg: '#f8fafc', accent: '#38bdf8', border: true },
+        { bg: '#2a1a12', fg: '#fff8ee', accent: '#eab308', border: true },
         m,
-        0.48
+        0.45
       );
       buildSignBoard(
         kcEntry,
         'KNOWLEDGE CENTRE',
         'MANIPAL UNIVERSITY JAIPUR',
         0,
-        14.65,
-        1.55,
-        16.8,
-        2.15,
+        14.95,
+        1.6,
+        17.5,
+        2.25,
         0,
-        { bg: '#111827', fg: '#f8fafc', accent: '#38bdf8', border: true },
+        { bg: '#2a1a12', fg: '#fff8ee', accent: '#eab308', border: true },
         m,
-        0.55
+        0.5
       );
     } else if (b.category === 'workshop') {
       // Authentic warm mustard-ochre industrial-Rajasthani Workshop Building
@@ -2291,11 +2817,12 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   }
 
   // =========================================================================
-  // 3. MONUMENTAL 2-STORY GRAND STAIRCASE (STAIRS_START=[52,68] → STAIRS_END=[43,44])
-  //    28 mustard-ochre steps rising y: 0 → 6.4m with TWIN 5.2m terracotta-red
+  // 3. MONUMENTAL 2-STORY GRAND STAIRCASE (STAIRS_START=[54,73] → STAIRS_END=[43,44])
+  //    44 mustard-ochre steps rising y: 0 → 10.4m with TWIN 5.2m terracotta-red
   //    runners at lx = ±11.5 flanked by crisp white handrails, solid stepped
   //    retaining walls & carved jali balustrades (zero side ramp wedges!),
-  //    and full open-air rooftop terrace (s∈[STAIRS_LEN,78], t∈[-20.5,+24.5]).
+  //    and HOLLOW elevated rooftop deck slab (s∈[STAIRS_LEN,88], t∈[-20.5,+24.5],
+  //    slab bottom y=9.95m, top y=10.4m — 2-story Old Mess fully open beneath!).
   // =========================================================================
   const stairsGroup = new THREE.Group();
   stairsGroup.name = 'grand_staircase_real';
@@ -2311,7 +2838,7 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     STAIRS_START[1] + s * STAIRS_UZ + t * rightZ,
   ];
 
-  const stepCount = 28;
+  const stepCount = 44;
   const stepD = STAIRS_LEN / stepCount;
   const stepH = STAIRS_TOP_Y / stepCount;
   // Twin 5.2m terracotta-red runners at local x = -11.5 and +11.5
@@ -2392,12 +2919,12 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     );
     midRail.rotation.x = slopePitch;
 
-    for (let sIdx = 0; sIdx <= 7; sIdx++) {
-      const f = sIdx / 7;
+    for (let sIdx = 0; sIdx <= 10; sIdx++) {
+      const f = sIdx / 10;
       const pz = -f * STAIRS_LEN;
       const py = f * STAIRS_TOP_Y;
       addBox(stairsGroup, 0.1, 0.96, 0.1, m.whitePlaster, railX, py + 0.48, pz);
-      if (sIdx === 0 || sIdx === 7) {
+      if (sIdx === 0 || sIdx === 10) {
         addBox(stairsGroup, 0.22, 0.16, 0.22, m.sandstoneDark, railX, py + 1.0, pz);
       }
     }
@@ -2411,7 +2938,7 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     addBox(stairsGroup, 1.82, 0.24, 1.82, m.sandstoneDark, outerX, 2.12, 0.35);
     buildLampPedestal(stairsGroup, outerX, 2.24, 0.35, 0.28, m);
 
-    const tiers = 7;
+    const tiers = 11;
     const tierD = STAIRS_LEN / tiers;
     for (let t = 0; t < tiers; t++) {
       const f = (t + 0.5) / tiers;
@@ -2433,11 +2960,11 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
 
     const [ax, az] = stairToWorld(0, outerX);
     const [bx, bz] = stairToWorld(STAIRS_LEN, outerX);
-    addWallSegment(ax, az, bx, bz, 0.62, 0, 8.4, `grand_stairs_retaining_${side < 0 ? 'w' : 'e'}`);
+    addWallSegment(ax, az, bx, bz, 0.62, 0, STAIRS_TOP_Y + 2.2, `grand_stairs_retaining_${side < 0 ? 'w' : 'e'}`);
   }
 
-  // --- OPEN-AIR ROOFTOP TERRACE: s ∈ [STAIRS_LEN, 78.0], t ∈ [-20.5, +24.5], y = 6.4m ---
-  const roofEndS = 78.0;
+  // --- HOLLOW OPEN-AIR ROOFTOP DECK SLAB: s ∈ [STAIRS_LEN, 88.0], t ∈ [-20.5, +24.5], y = 9.95..10.4m ---
+  const roofEndS = 88.0;
   const roofMinT = -20.5;
   const roofMaxT = 24.5;
   const roofLen = roofEndS - STAIRS_LEN;
@@ -2445,49 +2972,45 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   const roofCenterS = (STAIRS_LEN + roofEndS) * 0.5;
   const roofCenterT = (roofMinT + roofMaxT) * 0.5; // +2.0m
 
-  // Solid masonry block down to y = 0 + patterned cream-and-terracotta stone slab (top y = 6.4m)
-  addBox(stairsGroup, roofW, STAIRS_TOP_Y - 0.08, roofLen + 0.25, m.sandstone, roofCenterT, (STAIRS_TOP_Y - 0.08) * 0.5, -roofCenterS, false, true);
+  // Structural 0.45m deck slab (bottom y=9.95m, top y=10.4m) — ENTIRE 2-story Old Mess underneath (y=0..9.95m) is open & hollow!
+  addBox(stairsGroup, roofW, 0.37, roofLen + 0.14, m.sandstoneDark, roofCenterT, STAIRS_TOP_Y - 0.265, -roofCenterS, true, true);
   addBox(stairsGroup, roofW, 0.08, roofLen + 0.1, m.sandstoneLight, roofCenterT, STAIRS_TOP_Y - 0.04, -roofCenterS, false, true);
+  // Crisp white soffit perimeter trim framing slab underside
+  addBox(stairsGroup, 0.28, 0.12, roofLen + 0.16, m.whitePlaster, roofMinT + 0.14, STAIRS_TOP_Y - 0.42, -roofCenterS, false, true);
+  addBox(stairsGroup, 0.28, 0.12, roofLen + 0.16, m.whitePlaster, roofMaxT - 0.14, STAIRS_TOP_Y - 0.42, -roofCenterS, false, true);
+  addBox(stairsGroup, roofW, 0.12, 0.28, m.whitePlaster, roofCenterT, STAIRS_TOP_Y - 0.42, -roofEndS + 0.14, false, true);
+
   // Subtle patterned terracotta bands & twin red runner continuations toward the viewing dais
   for (const rx of runnerCenters) {
-    addBox(stairsGroup, runnerW, 0.03, 46.0 - STAIRS_LEN, m.sandstoneDark, rx, STAIRS_TOP_Y + 0.005, -(STAIRS_LEN + 46.0) * 0.5, false, true);
-    addBox(stairsGroup, 0.18, 0.035, 46.0 - STAIRS_LEN, m.whitePlaster, rx - (runnerW * 0.5 - 0.09), STAIRS_TOP_Y + 0.008, -(STAIRS_LEN + 46.0) * 0.5, false, true);
-    addBox(stairsGroup, 0.18, 0.035, 46.0 - STAIRS_LEN, m.whitePlaster, rx + (runnerW * 0.5 - 0.09), STAIRS_TOP_Y + 0.008, -(STAIRS_LEN + 46.0) * 0.5, false, true);
+    addBox(stairsGroup, runnerW, 0.03, 50.0 - STAIRS_LEN, m.sandstoneDark, rx, STAIRS_TOP_Y + 0.005, -(STAIRS_LEN + 50.0) * 0.5, false, true);
+    addBox(stairsGroup, 0.18, 0.035, 50.0 - STAIRS_LEN, m.whitePlaster, rx - (runnerW * 0.5 - 0.09), STAIRS_TOP_Y + 0.008, -(STAIRS_LEN + 50.0) * 0.5, false, true);
+    addBox(stairsGroup, 0.18, 0.035, 50.0 - STAIRS_LEN, m.whitePlaster, rx + (runnerW * 0.5 - 0.09), STAIRS_TOP_Y + 0.008, -(STAIRS_LEN + 50.0) * 0.5, false, true);
   }
-  for (const bs of [33.5, 45.0, 63.0, 74.0]) {
+  for (const bs of [33.5, 45.0, 68.0, 84.0]) {
     addBox(stairsGroup, roofW - 1.2, 0.025, 0.9, m.sandstoneDark, roofCenterT, STAIRS_TOP_Y + 0.002, -bs, false, true);
   }
   for (const bt of [-18.5, 22.5]) {
     addBox(stairsGroup, 1.1, 0.025, roofLen - 1.2, m.sandstoneDark, bt, STAIRS_TOP_Y + 0.002, -roofCenterS, false, true);
   }
 
-  // Solid underbelly collider (maxY = 6.0 < 6.4 rooftop -> walking upstairs smooth, ground level blocked!)
-  const roofUnderPoly: [number, number][] = [
-    stairToWorld(STAIRS_LEN, roofMinT),
-    stairToWorld(roofEndS, roofMinT),
-    stairToWorld(roofEndS, roofMaxT),
-    stairToWorld(STAIRS_LEN, roofMaxT),
-  ];
-  addPolygonCollider(roofUnderPoly, 0, 6.0, 'grand_stairs_terrace_underbelly');
-
-  // Central Raised Viewing Dais (s ∈ [48, 60], t ∈ [-10, 10], y = 7.4m) w/ 4 wrap-around sandstone steps
+  // Central Raised Viewing Dais (s ∈ [52, 64], |t| <= 10, center z = -58.0, top y = STAIRS_TOP_Y + 1.0 = 11.4m)
   for (let ds = 0; ds < 4; ds++) {
     const sh = 0.25 * (ds + 1);
     const stepW = 24.0 - ds * 1.0; // 24 -> 21
     const stepLen = 16.0 - ds * 1.0; // 16 -> 13
-    addBox(stairsGroup, stepW, 0.25, stepLen, m.sandstoneLight, 0, STAIRS_TOP_Y + sh - 0.125, -54.0, false, true);
+    addBox(stairsGroup, stepW, 0.25, stepLen, m.sandstoneLight, 0, STAIRS_TOP_Y + sh - 0.125, -58.0, false, true);
   }
-  addBox(stairsGroup, 20.0, 0.06, 12.0, m.marble, 0, 7.37, -54.0, false, true);
-  addBox(stairsGroup, 20.2, 0.04, 0.65, m.sandstoneDark, 0, 7.39, -48.3, false, true);
-  addBox(stairsGroup, 20.2, 0.04, 0.65, m.sandstoneDark, 0, 7.39, -59.7, false, true);
+  addBox(stairsGroup, 20.0, 0.06, 12.0, m.marble, 0, STAIRS_TOP_Y + 0.97, -58.0, false, true);
+  addBox(stairsGroup, 20.2, 0.04, 0.65, m.sandstoneDark, 0, STAIRS_TOP_Y + 0.99, -52.3, false, true);
+  addBox(stairsGroup, 20.2, 0.04, 0.65, m.sandstoneDark, 0, STAIRS_TOP_Y + 0.99, -63.7, false, true);
 
   // 5 White Rajasthani Chhatri Pavilions across the rooftop
   const roofChhatris: Array<[number, number]> = [
-    [27.5, -16.5],
-    [27.5, 16.5],
-    [40.0, -11.0],
-    [40.0, 0.0],
-    [40.0, 11.0],
+    [32.5, -16.5],
+    [32.5, 16.5],
+    [45.0, -11.0],
+    [45.0, 0.0],
+    [45.0, 11.0],
   ];
   for (let ci = 0; ci < roofChhatris.length; ci++) {
     const [cs, ct] = roofChhatris[ci];
@@ -2501,14 +3024,14 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     }
   }
 
-  // Helper to build carved white jali balustrade spans + solid addWallSegment colliders
+  // Helper to build carved white jali balustrade spans + crisp white decorative jaali parapet piers + addWallSegment colliders
   const addBalustradeSpan = (
     s0: number,
     t0: number,
     s1: number,
     t1: number,
     label: string,
-    minY = 6.2,
+    minY = STAIRS_TOP_Y - 0.2,
     pierStep = 10.5
   ): void => {
     const ds = s1 - s0;
@@ -2534,6 +3057,11 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
       const pt = t0 + dt * f;
       addBox(stairsGroup, 1.05, 1.48, 1.05, m.whitePlaster, pt, STAIRS_TOP_Y + 0.74, -ps);
       addBox(stairsGroup, 1.24, 0.18, 1.24, m.sandstoneDark, pt, STAIRS_TOP_Y + 1.54, -ps);
+      if (pierStep <= 6.0) {
+        addBox(stairsGroup, 1.12, 0.86, 0.62, m.jali, pt, STAIRS_TOP_Y + 0.72, -ps);
+        addBox(stairsGroup, 0.62, 0.86, 1.12, m.jali, pt, STAIRS_TOP_Y + 0.72, -ps);
+        addBox(stairsGroup, 1.16, 0.1, 1.16, m.whitePlaster, pt, STAIRS_TOP_Y + 1.38, -ps);
+      }
       if (k === 0 || k === piers || k % 2 === 0) {
         buildLampPedestal(stairsGroup, pt, STAIRS_TOP_Y + 1.63, -ps, 0.2, m);
       }
@@ -2541,16 +3069,16 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
 
     const [ax, az] = stairToWorld(s0, t0);
     const [bx, bz] = stairToWorld(s1, t1);
-    addWallSegment(ax, az, bx, bz, 0.48, minY, 8.4, label);
+    addWallSegment(ax, az, bx, bz, 0.48, minY, STAIRS_TOP_Y + 2.2, label);
   };
 
-  // Balustrade transitions sealing step-in/step-out at s = STAIRS_LEN
+  // Balustrade transitions sealing step-in/step-out at s = STAIRS_LEN (ground-to-roof transition only)
   addBalustradeSpan(STAIRS_LEN, -22.48, STAIRS_LEN, -20.5, 'terrace_trans_w', 0, 4.0);
   addBalustradeSpan(STAIRS_LEN, 22.0, STAIRS_LEN, 24.5, 'terrace_trans_e', 0, 4.0);
-  // Standalone open rooftop terrace — seal West, East, and full North overlook edge (no stairs connecting into Old Mess!)
-  addBalustradeSpan(STAIRS_LEN, roofMinT, roofEndS, roofMinT, 'terrace_bal_w', 0, 10.5);
-  addBalustradeSpan(STAIRS_LEN, roofMaxT, roofEndS, roofMaxT, 'terrace_bal_e', 0, 10.5);
-  addBalustradeSpan(roofEndS, roofMinT, roofEndS, roofMaxT, 'terrace_bal_n', 6.2, 10.5);
+  // Rooftop parapet balustrades ONLY at rooftop elevation (minY = STAIRS_TOP_Y - 0.2) so both Old Mess floors remain open below!
+  addBalustradeSpan(STAIRS_LEN, roofMinT, roofEndS, roofMinT, 'terrace_bal_w', STAIRS_TOP_Y - 0.2, 5.2);
+  addBalustradeSpan(STAIRS_LEN, roofMaxT, roofEndS, roofMaxT, 'terrace_bal_e', STAIRS_TOP_Y - 0.2, 5.2);
+  addBalustradeSpan(roofEndS, roofMinT, roofEndS, roofMaxT, 'terrace_bal_n', STAIRS_TOP_Y - 0.2, 10.5);
 
   // =========================================================================
   // 4. HERO "I ♥ MANIPAL" PLAZA (-27, 137)
@@ -2652,8 +3180,7 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   g2PedArch.position.set(0, 3.4, 0);
   g2.add(g2PedArch);
 
-  // Biometric face-scan pedestrian lanes moved to the NORTH CORNER shoulder (local x = -15.4..-12.6? Clear of [-11.7,-5.1] lane!)
-  // Leaving the center arch completely open and matching MUJ's real corner biometric gate!
+  // Photo-accurate North Pedestrian Entry/Exit Plaza & Guard House spanning local x ∈ [-14.2, -27.2]
   const scanGlowGreen = new THREE.MeshStandardMaterial({
     color: 0x10b981,
     emissive: new THREE.Color(0x059669),
@@ -2664,57 +3191,212 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     emissive: new THREE.Color(0x0284c7),
     emissiveIntensity: 0.85,
   });
-  const cornerBio = new THREE.Group();
-  cornerBio.position.set(-16.0, 0, 0);
-  // Sloped amber-yellow cantilevered corner canopy matching GHS biometric style
-  const bioCanopy = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.24, 3.2), yellowBarricadeMat);
-  bioCanopy.position.set(0, 3.35, 0);
-  bioCanopy.rotation.x = 0.08;
-  cornerBio.add(bioCanopy);
-  for (const cx of [-2.25, 2.25]) {
-    for (const cz of [-1.25, 1.25]) {
-      addCyl(cornerBio, 0.06, 0.07, 3.32, 6, m.darkMetal, cx, 1.66, cz);
+  const tensileMat = new THREE.MeshStandardMaterial({
+    color: 0xe8dec0,
+    roughness: 0.68,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+  const guardGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x182530,
+    roughness: 0.14,
+    metalness: 0.72,
+    emissive: new THREE.Color(0x0b1620),
+    emissiveIntensity: 0.18,
+  });
+  const flapGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    roughness: 0.12,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+  });
+  const chairRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+  const chairGreyMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x264b25, roughness: 0.88 });
+  const terracottaWalkMat = new THREE.MeshStandardMaterial({
+    map: createTerracottaWalkwayTexture(3, 8),
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const yellowBorderMat = new THREE.MeshStandardMaterial({ color: 0xe6bd3c, roughness: 0.76, metalness: 0.02 });
+
+  const northPlaza = new THREE.Group();
+  northPlaza.name = 'gate2_north_pedestrian_plaza';
+  g2.add(northPlaza);
+
+  // 1. Biometric Pedestrian Bay (local x ∈ [-22.4, -14.2], center -18.3, width 8.2m)
+  // Wide gently arched cream/beige tensile fabric barrel-vault canopy (y = 3.25..3.88, z ∈ [-2.7, 2.7])
+  const arcHalfZ = 2.7;
+  const arcRise = 0.63; // 3.88 - 3.25
+  const arcR = (arcHalfZ * arcHalfZ + arcRise * arcRise) / (2 * arcRise); // ~6.10m
+  const arcCY = 3.88 - arcR;
+  const arcSegs = 18;
+  const canopyShape = new THREE.Shape();
+  for (let ai = 0; ai <= arcSegs; ai++) {
+    const lz = -arcHalfZ + (2 * arcHalfZ * ai) / arcSegs;
+    const ly = arcCY + Math.sqrt(Math.max(0, arcR * arcR - lz * lz)) + 0.03;
+    if (ai === 0) canopyShape.moveTo(lz, ly);
+    else canopyShape.lineTo(lz, ly);
+  }
+  for (let ai = arcSegs; ai >= 0; ai--) {
+    const lz = -arcHalfZ + (2 * arcHalfZ * ai) / arcSegs;
+    const ly = arcCY + Math.sqrt(Math.max(0, arcR * arcR - lz * lz)) - 0.03;
+    canopyShape.lineTo(lz, ly);
+  }
+  canopyShape.closePath();
+  const canopyGeo = new THREE.ExtrudeGeometry(canopyShape, { depth: 8.2, bevelEnabled: false });
+  canopyGeo.rotateY(Math.PI / 2); // profile X->-Z (symmetric), extrusion +Z->+X
+  const canopyMesh = new THREE.Mesh(canopyGeo, tensileMat);
+  canopyMesh.position.x = -22.4;
+  canopyMesh.castShadow = true;
+  canopyMesh.receiveShadow = true;
+  northPlaza.add(canopyMesh);
+
+  // Slim dark-steel edge trusses, purlins & curved under-ribs
+  addBox(northPlaza, 8.26, 0.09, 0.09, m.darkMetal, -18.3, 3.23, -2.7);
+  addBox(northPlaza, 8.26, 0.09, 0.09, m.darkMetal, -18.3, 3.23, 2.7);
+  addBox(northPlaza, 8.24, 0.06, 0.06, m.darkMetal, -18.3, 3.81, 0);
+  addBox(northPlaza, 8.24, 0.05, 0.05, m.darkMetal, -18.3, 3.66, -1.35);
+  addBox(northPlaza, 8.24, 0.05, 0.05, m.darkMetal, -18.3, 3.66, 1.35);
+  for (const ribX of [-22.34, -19.63, -16.92, -14.26]) {
+    const rPts: THREE.Vector3[] = [];
+    for (let ai = 0; ai <= 14; ai++) {
+      const lz = -arcHalfZ + (2 * arcHalfZ * ai) / 14;
+      const ly = arcCY + Math.sqrt(Math.max(0, arcR * arcR - lz * lz)) - 0.055;
+      rPts.push(new THREE.Vector3(ribX, ly, lz));
+    }
+    northPlaza.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 16, 0.042, 6, false), m.darkMetal));
+  }
+  // 6 slender corner/mid support posts
+  for (const px of [-22.25, -18.3, -14.35]) {
+    for (const pz of [-2.55, 2.55]) {
+      addCyl(northPlaza, 0.06, 0.068, 3.25, 8, m.darkMetal, px, 1.625, pz, true, true);
+      addBox(northPlaza, 0.22, 0.06, 0.22, m.darkMetal, px, 0.03, pz);
     }
   }
-  for (const sx of [-1.85, 0, 1.85]) {
-    addBox(cornerBio, 0.2, 1.04, 1.05, m.darkMetal, sx, 0.52, 0);
-    addBox(cornerBio, 0.22, 0.08, 0.86, scanGlowBlue, sx, 1.06, 0);
-    addCyl(cornerBio, 0.028, 0.028, 0.4, 6, m.darkMetal, sx, 1.28, 0.26);
-    addBox(cornerBio, 0.22, 0.26, 0.07, m.darkMetal, sx, 1.52, 0.26);
-    addBox(cornerBio, 0.16, 0.18, 0.02, scanGlowGreen, sx, 1.52, 0.3);
-    const [pwx0, pwz0] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -16.0 + sx, -0.52);
-    const [pwx1, pwz1] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -16.0 + sx, 0.52);
-    addWallSegment(pwx0, pwz0, pwx1, pwz1, 0.12, 0, 1.25, `gate2_corner_scanner_${sx}`);
+
+  // 7 brushed stainless-steel biometric flap-barrier pedestals across x ∈ [-21.8, -14.8] -> 6 open pedestrian lanes
+  for (let pi = 0; pi < 7; pi++) {
+    const px = -21.8 + (pi * 7.0) / 6;
+    addBox(northPlaza, 0.2, 1.02, 1.15, brushedSteel, px, 0.51, 0, false, true);
+    addBox(northPlaza, 0.21, 0.94, 0.08, m.darkMetal, px, 0.49, -0.56);
+    addBox(northPlaza, 0.21, 0.94, 0.08, m.darkMetal, px, 0.49, 0.56);
+    addBox(northPlaza, 0.19, 0.04, 1.12, m.darkMetal, px, 1.03, 0);
+    // Glowing top status LEDs (green inside, blue outside)
+    addBox(northPlaza, 0.12, 0.025, 0.12, scanGlowGreen, px, 1.055, -0.34);
+    addBox(northPlaza, 0.12, 0.025, 0.12, scanGlowBlue, px, 1.055, 0.34);
+    // Retracted translucent glass flap wings
+    if (pi < 6) {
+      addBox(northPlaza, 0.025, 0.62, 0.42, flapGlassMat, px + 0.115, 0.56, 0.0);
+    }
+    if (pi > 0) {
+      addBox(northPlaza, 0.025, 0.62, 0.42, flapGlassMat, px - 0.115, 0.56, 0.0);
+    }
+    const [pwx0, pwz0] = localToWorldXZ(gate2X, gate2Z, gate2RotY, px, -0.575);
+    const [pwx1, pwz1] = localToWorldXZ(gate2X, gate2Z, gate2RotY, px, 0.575);
+    addWallSegment(pwx0, pwz0, pwx1, pwz1, 0.11, 0, 1.25, `gate2_flap_pedestal_${pi}`);
   }
-  buildSignBoard(
-    cornerBio,
-    'BIOMETRIC ENTRY',
-    'FACE SCAN • CORNER GATE',
-    0,
-    3.62,
-    1.52,
-    4.6,
-    0.64,
-    0,
-    { bg: '#1d4ed8', fg: '#ffffff', accent: '#facc15', border: true },
-    m,
-    0.55
-  );
-  buildSignBoard(
-    cornerBio,
-    'BIOMETRIC ENTRY',
-    'FACE SCAN • CORNER GATE',
-    0,
-    3.62,
-    -1.52,
-    4.6,
-    0.64,
-    Math.PI,
-    { bg: '#1d4ed8', fg: '#ffffff', accent: '#facc15', border: true },
-    m,
-    0.55
-  );
-  g2.add(cornerBio);
+
+  // Dark charcoal wrought-iron security barrier panels parked open behind at z = +2.2
+  for (const bxStart of [-22.2, -16.1]) {
+    const bp = new THREE.Group();
+    bp.position.set(bxStart, 0, 2.2);
+    bp.rotation.y = bxStart < -19 ? -0.18 : 0.18;
+    addBox(bp, 1.65, 0.06, 0.06, m.darkMetal, 0.825, 0.16, 0);
+    addBox(bp, 1.65, 0.06, 0.06, m.darkMetal, 0.825, 1.24, 0);
+    for (let k = 0; k <= 6; k++) {
+      addBox(bp, 0.038, 1.2, 0.038, m.darkMetal, (k / 6) * 1.65, 0.68, 0);
+    }
+    northPlaza.add(bp);
+  }
+
+  // Inside security station (z = -2.4): check-in desk + red & light-grey guard chairs
+  addBox(northPlaza, 1.25, 0.06, 0.6, m.wood, -15.6, 0.76, -2.4, false, true);
+  addBox(northPlaza, 1.18, 0.72, 0.05, m.sandstoneLight, -15.6, 0.36, -2.13, false, true);
+  for (const dx of [-0.56, 0.56]) {
+    for (const dz of [-0.25, 0.25]) {
+      addBox(northPlaza, 0.05, 0.73, 0.05, m.darkMetal, -15.6 + dx, 0.365, -2.4 + dz);
+    }
+  }
+  addBox(northPlaza, 0.34, 0.035, 0.26, m.whitePlaster, -15.42, 0.805, -2.35);
+  addBox(northPlaza, 0.44, 0.3, 0.04, m.darkMetal, -15.86, 0.96, -2.46);
+  const [dwx0, dwz0] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -16.22, -2.4);
+  const [dwx1, dwz1] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -14.98, -2.4);
+  addWallSegment(dwx0, dwz0, dwx1, dwz1, 0.32, 0, 1.0, 'gate2_guard_desk');
+
+  for (const [cx, cMat] of [
+    [-14.6, chairRedMat],
+    [-15.4, chairGreyMat],
+  ] as const) {
+    const ch = new THREE.Group();
+    ch.position.set(cx, 0, -3.0);
+    addBox(ch, 0.46, 0.06, 0.44, cMat, 0, 0.46, 0);
+    addBox(ch, 0.46, 0.42, 0.06, cMat, 0, 0.7, -0.2);
+    for (const lx of [-0.19, 0.19]) {
+      for (const lz of [-0.18, 0.18]) {
+        addCyl(ch, 0.02, 0.02, 0.44, 6, m.darkMetal, lx, 0.22, lz);
+      }
+    }
+    northPlaza.add(ch);
+  }
+
+  // Pink-terracotta square walkway paver strip bordered by crisp yellow paver bands (width 5.6m, length 14.0m, z ∈ [-14, 0], top y = 0.025)
+  addBox(northPlaza, 4.8, 0.03, 14.0, terracottaWalkMat, -18.3, 0.01, -7.0, false, true);
+  addBox(northPlaza, 0.4, 0.032, 14.0, yellowBorderMat, -20.9, 0.011, -7.0, false, true);
+  addBox(northPlaza, 0.4, 0.032, 14.0, yellowBorderMat, -15.7, 0.011, -7.0, false, true);
+  addBox(northPlaza, 5.6, 0.032, 0.4, yellowBorderMat, -18.3, 0.011, -13.8, false, true);
+
+  // 2. Mustard-Ochre Security Guard House (local x ∈ [-22.4, -27.2], z ∈ [-2.2, 2.2], height 3.6m)
+  addBox(northPlaza, 4.8, 3.34, 4.4, m.sandstone, -24.8, 1.67, 0, true, true);
+  addBox(northPlaza, 4.96, 0.46, 4.56, m.sandstoneDark, -24.8, 0.23, 0, false, true);
+  addBox(northPlaza, 4.94, 0.18, 4.54, m.sandstoneDark, -24.8, 3.24, 0);
+  addBox(northPlaza, 5.18, 0.26, 4.78, m.whitePlaster, -24.8, 3.47, 0, true, true);
+
+  // Wide recessed dark horizontal tinted glass window facing inside (-Z, y = 1.65, width = 3.6m, height = 1.05m)
+  addBox(northPlaza, 3.76, 1.18, 0.14, m.darkMetal, -24.8, 1.65, -2.18);
+  addBox(northPlaza, 3.6, 1.05, 0.08, guardGlassMat, -24.8, 1.65, -2.23);
+  addBox(northPlaza, 0.07, 1.08, 0.12, m.darkMetal, -26.0, 1.65, -2.25);
+  addBox(northPlaza, 0.07, 1.08, 0.12, m.darkMetal, -23.6, 1.65, -2.25);
+  addBox(northPlaza, 3.92, 0.1, 0.26, m.whitePlaster, -24.8, 1.07, -2.26);
+  addBox(northPlaza, 3.96, 0.12, 0.34, m.whitePlaster, -24.8, 2.23, -2.28);
+  // Secondary roadside service window (+Z)
+  addBox(northPlaza, 2.4, 0.9, 0.08, guardGlassMat, -24.8, 1.65, 2.22);
+  addBox(northPlaza, 2.66, 0.1, 0.24, m.whitePlaster, -24.8, 1.18, 2.26);
+  addBox(northPlaza, 2.66, 0.1, 0.24, m.whitePlaster, -24.8, 2.12, 2.26);
+
+  // Brushed stainless-steel guardrail in front of guard house (z = -2.85, x ∈ [-26.8, -22.6])
+  buildSteelHandrail(northPlaza, -26.8, 0, -2.85, -22.6, 0, -2.85, brushedSteel, 0.95, 4);
+
+  // Trimmed dark-green hedge along inside apron (z = -4.2)
+  addBox(northPlaza, 4.4, 0.24, 1.02, m.sandstoneDark, -24.75, 0.12, -4.2, false, true);
+  addBox(northPlaza, 4.2, 0.86, 0.82, hedgeMat, -24.75, 0.62, -4.2, false, true);
+  for (let hi = 0; hi < 5; hi++) {
+    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 1), hi % 2 === 0 ? hedgeMat : m.foliage);
+    puff.position.set(-26.45 + hi * 0.85, 0.92, -4.2);
+    puff.scale.set(1.15, 0.65, 0.88);
+    northPlaza.add(puff);
+  }
+
+  // 2 tall date palms framing the North pedestrian plaza
+  for (const [tx, tz, sc, ry, lbl] of [
+    [-13.6, -4.6, 1.02, 0.6, 'gate2_palm_n_inner'],
+    [-23.6, -4.4, 0.96, 2.1, 'gate2_palm_n_outer'],
+  ] as const) {
+    addCyl(northPlaza, 0.68, 0.76, 0.24, 14, m.sandstoneDark, tx, 0.12, tz, false, true);
+    buildDatePalm(northPlaza, tx, 0.14, tz, sc, ry, m);
+    const [pwx, pwz] = localToWorldXZ(gate2X, gate2Z, gate2RotY, tx, tz);
+    addBoxCollider(pwx, 1.4, pwz, 0.72, 2.8, 0.72, lbl);
+  }
+
+  // Solid perimeter colliders sealing guard house [-22.4, -27.2] & short gap [-14.25, -13.0] to pier
+  const [gh0x, gh0z] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -27.2, 0);
+  const [gh1x, gh1z] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -22.4, 0);
+  addWallSegment(gh0x, gh0z, gh1x, gh1z, 2.2, 0, 3.8, 'gate2_north_guard_house');
+  const [ns0x, ns0z] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -14.25, 0);
+  const [ns1x, ns1z] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -13.0, 0);
+  addWallSegment(ns0x, ns0z, ns1x, ns1z, 0.42, 0, 3.8, 'gate2_north_seal');
 
   // Crisp white masonry header reading "MANIPAL UNIVERSITY JAIPUR" spanning cleanly between inner pillars
   addBox(g2, 8.2, 2.1, 2.85, m.whitePlaster, 0, 8.45, 0, true, true);
@@ -2788,8 +3470,9 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   }
   boomRigs.push({ centerX: gate2X, centerZ: gate2Z, pivots: g2Pivots, angle: 0 });
 
-  // Solid ochre masonry + black wrought-iron wing walls meeting East roadside fence flush at (-121.11,145.72) & (-105.89,175.68)
-  for (const side of [-1, 1] as const) {
+  // Solid ochre masonry + black wrought-iron South wing fence only (North replaced by pedestrian plaza & guard house!)
+  {
+    const side = 1 as const;
     const startX = side * 14.3;
     const endX = side * 16.8;
     const span = Math.abs(endX - startX);
@@ -2807,13 +3490,13 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     }
     const [w0x, w0z] = localToWorldXZ(gate2X, gate2Z, gate2RotY, startX, 0);
     const [w1x, w1z] = localToWorldXZ(gate2X, gate2Z, gate2RotY, endX, 0);
-    addWallSegment(w0x, w0z, w1x, w1z, 0.55, 0, 3.2, `gate2_wing_fence_${side < 0 ? 'n' : 's'}`);
+    addWallSegment(w0x, w0z, w1x, w1z, 0.55, 0, 3.2, 'gate2_wing_fence_s');
   }
 
   // Yellow roadside barricade ("MANIPAL UNIVERSITY JAIPUR WELCOMES YOU") + crisp white "NO PARKING / NO HALT ZONE"
-  // placed strictly on the outer North roadside shoulder (lx <= -12.45) — completely clear of entry drive lane [-11.7,-5.1]!
-  const barX = -14.3;
-  const barZ = 3.6;
+  // positioned cleanly outside the new North guard house (x = -24.2, z = +3.8) — 100% clear of all 6 pedestrian lanes!
+  const barX = -24.2;
+  const barZ = 3.8;
   const barYaw = 0.14;
   const barGroup = new THREE.Group();
   barGroup.position.set(barX, 0, barZ);
@@ -2831,7 +3514,7 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   addWallSegment(barW0x, barW0z, barW1x, barW1z, 0.34, 0, 1.4, 'gate2_yellow_barricade');
 
   const noParkGroup = new THREE.Group();
-  noParkGroup.position.set(-16.1, 0, 2.4);
+  noParkGroup.position.set(-26.8, 0, 3.2);
   noParkGroup.rotation.y = 0.14;
   addCyl(noParkGroup, 0.045, 0.055, 2.25, 8, m.darkMetal, 0, 1.125, 0);
   addBox(noParkGroup, 1.75, 0.96, 0.08, m.whitePlaster, 0, 1.92, 0);
@@ -2851,42 +3534,59 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   root.add(porticoGroup);
 
   // Ground apron in light gray-cream stone framed by bold terracotta-red border
-  addBox(porticoGroup, 19.6, 0.14, 8.2, m.sandstoneDark, 0, 0.07, 1.8, false, true);
-  addBox(porticoGroup, 17.8, 0.15, 6.8, m.concrete, 0, 0.08, 1.7, false, true);
+  addBox(porticoGroup, 26.8, 0.14, 9.2, m.sandstoneDark, 0, 0.07, 2.2, false, true);
+  addBox(porticoGroup, 25.0, 0.15, 7.8, m.concrete, 0, 0.08, 2.1, false, true);
 
-  // TWO colossal smooth beige cylindrical columns (r = 1.6m, h = 14m) resting on terracotta-red stone plinth borders!
-  for (const side of [-1, 1] as const) {
-    const cx = side * 6.8;
-    const cz = 3.2;
-    addBox(porticoGroup, 4.7, 0.85, 4.7, m.sandstoneDark, cx, 0.425, cz, true, true);
-    addBox(porticoGroup, 4.15, 0.28, 4.15, m.whitePlaster, cx, 0.96, cz);
-    addCyl(porticoGroup, 1.82, 2.02, 0.34, 24, m.sandstoneLight, cx, 1.24, cz);
-    addCyl(porticoGroup, 1.6, 1.6, 13.2, 28, m.sandstoneLight, cx, 7.95, cz, true, true);
-    addCyl(porticoGroup, 2.15, 1.62, 0.55, 24, m.whitePlaster, cx, 14.68, cz);
-    addBox(porticoGroup, 4.25, 0.48, 4.25, m.whitePlaster, cx, 15.08, cz);
+  // SIX colossal cream-sandstone hexastyle columns (clear 5.2m center axis opening!) + entablature portico
+  const porticoColXs = [-10.8, -7.2, -3.6, 3.6, 7.2, 10.8] as const;
+  for (let pci = 0; pci < porticoColXs.length; pci++) {
+    const cx = porticoColXs[pci];
+    const cz = 4.2;
+    addBox(porticoGroup, 2.22, 0.82, 2.22, m.sandstoneDark, cx, 0.41, cz, true, true);
+    addBox(porticoGroup, 1.98, 0.24, 1.98, m.whitePlaster, cx, 0.94, cz);
+    addCyl(porticoGroup, 0.92, 1.04, 0.3, 18, m.sandstoneLight, cx, 1.21, cz);
+    addCyl(porticoGroup, 0.8, 0.84, 13.2, 22, m.sandstoneLight, cx, 7.95, cz, true, true);
+    addCyl(porticoGroup, 1.12, 0.84, 0.48, 20, m.whitePlaster, cx, 14.68, cz);
+    addBox(porticoGroup, 2.18, 0.44, 2.18, m.whitePlaster, cx, 15.08, cz);
 
     const [cwx, cwz] = localToWorldXZ(porticoX, porticoZ, porticoRotY, cx, cz);
-    addBoxCollider(cwx, 7.5, cwz, 3.8, 15.0, 3.8, `dome_portico_col_${side < 0 ? 'w' : 'e'}`);
+    addBoxCollider(cwx, 7.5, cwz, 2.0, 15.0, 2.0, `dome_portico_col_${pci}`);
   }
 
-  // Grand entablature canopy tying the colossal columns back into the raised Dome upper facade (16.6m)
-  addBox(porticoGroup, 18.2, 1.55, 7.0, m.sandstoneLight, 0, 15.95, 1.6, true, true);
-  addBox(porticoGroup, 18.8, 0.32, 7.6, m.sandstoneDark, 0, 16.82, 1.65);
-  addBox(porticoGroup, 18.5, 0.26, 7.3, m.whitePlaster, 0, 15.22, 1.62);
+  // Grand entablature canopy tying the 6 colossal columns back into the raised Dome upper facade (16.6m)
+  addBox(porticoGroup, 25.4, 1.55, 7.6, m.sandstoneLight, 0, 15.95, 2.2, true, true);
+  addBox(porticoGroup, 26.1, 0.32, 8.2, m.sandstoneDark, 0, 16.82, 2.25);
+  addBox(porticoGroup, 25.8, 0.26, 7.9, m.whitePlaster, 0, 15.22, 2.22);
   buildSignBoard(
     porticoGroup,
     'MANIPAL UNIVERSITY JAIPUR',
     'ADMINISTRATIVE BLOCK  •  CENTRAL LIBRARY',
     0,
     15.98,
-    5.18,
-    14.8,
+    6.08,
+    15.2,
     1.28,
     0,
     { bg: '#201512', fg: '#fff3d6', accent: '#f0b14d', border: true },
     m,
     0.26
   );
+
+  // Classical portico attic wall framing prominent crimson-and-gold MUJ crest emblem
+  addBox(porticoGroup, 9.6, 3.4, 1.2, m.sandstoneLight, 0, 18.62, 5.4, false, true);
+  addBox(porticoGroup, 10.1, 0.26, 1.45, m.sandstoneDark, 0, 20.42, 5.45);
+  addBox(porticoGroup, 10.0, 0.18, 1.38, m.whitePlaster, 0, 20.18, 5.44);
+  const crestMat = new THREE.MeshStandardMaterial({
+    map: createMujCrestTexture(),
+    roughness: 0.32,
+    metalness: 0.35,
+    transparent: true,
+    alphaTest: 0.1,
+  });
+  addCyl(porticoGroup, 1.62, 1.62, 0.14, 32, m.gold, 0, 18.65, 6.02).rotation.x = Math.PI / 2;
+  const crestDisc = new THREE.Mesh(new THREE.CircleGeometry(1.54, 32), crestMat);
+  crestDisc.position.set(0, 18.65, 6.1);
+  porticoGroup.add(crestDisc);
 
   // Concentric gray-and-terracotta stone circular Flag Plaza (r = 15m) straight on the Dome Portico ↔ VIP Gate 1 sightline!
   const flagPlazaX = 113.5;
@@ -2916,10 +3616,33 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   // Subtle raised outer curb rim
   addCyl(flagPlaza, 15.35, 15.45, 0.08, 48, m.concrete, 0, 0.02, 0, false, true);
 
-  // Central circular stone planter + tall Indian National Flagpole!
+  // 4 dark forest-green (0x1b4332) twin-globe vintage lamp posts around concentric Flag Plaza rim
+  const forestGreenLampMat = new THREE.MeshStandardMaterial({ color: 0x1b4332, roughness: 0.36, metalness: 0.58 });
+  for (let li = 0; li < 4; li++) {
+    const a = Math.PI * 0.25 + li * Math.PI * 0.5;
+    const lx = Math.cos(a) * 14.8;
+    const lz = Math.sin(a) * 14.8;
+    buildVintageTwinLamp(flagPlaza, lx, 0.04, lz, -a + Math.PI * 0.5, forestGreenLampMat, m);
+    addBoxCollider(flagPlazaX + lx, 1.4, flagPlazaZ + lz, 0.55, 2.8, 0.55, `vip_plaza_lamp_${li}`);
+  }
+
+  // Central circular stone planter + tall Indian National Flagpole + 4 framing royal date palms!
   addCyl(flagPlaza, 3.25, 3.45, 0.68, 32, m.sandstoneLight, 0, 0.34, 0, false, true);
   addCyl(flagPlaza, 3.38, 3.42, 0.14, 32, m.sandstoneDark, 0, 0.68, 0, false, true);
   addCyl(flagPlaza, 2.75, 2.85, 0.16, 28, m.grass, 0, 0.72, 0, false, true);
+  for (let pi = 0; pi < 4; pi++) {
+    const a = 0.4 + pi * Math.PI * 0.5;
+    buildDatePalm(
+      flagPlaza,
+      Math.cos(a) * 2.15,
+      0.74,
+      Math.sin(a) * 2.15,
+      0.72 + (pi % 2) * 0.08,
+      -a,
+      m,
+      -0.08
+    );
+  }
   buildFlagpole(flagPlaza, flags, 0, 0.72, 0, 22.0, createIndianFlagTexture(), 0.2, m, 6.8, 4.4);
   addBoxCollider(flagPlazaX, 1.1, flagPlazaZ, 6.2, 2.2, 6.2, 'vip_flag_planter');
 

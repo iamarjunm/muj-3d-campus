@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import type { InteractableItem } from '@/types/campus';
 import { getMaterials } from '@/engine/core/materials';
-import { createPizzaBakersSignTexture, createSignTexture } from '@/engine/core/textures';
+import {
+  createGhsMultiToneHostelTexture,
+  createPizzaBakersSignTexture,
+  createSignTexture,
+} from '@/engine/core/textures';
 import { addBoxCollider, addSolidPolygon, addWallSegment } from '@/engine/core/terrain';
 import { REAL_BUILDINGS, type OsmBuilding, type OsmBuildingCategory } from '@/engine/data/mujRealMap';
 import {
@@ -438,120 +442,6 @@ function createPizzaSliceBladeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function addMessFrontWingWall(
-  parent: THREE.Group,
-  lx0: number,
-  lx1: number,
-  wallHeight: number,
-  wallMat: THREE.Material,
-  dadoMat: THREE.Material,
-  trimMat: THREE.Material,
-  windowFrameMat: THREE.Material,
-  glassMat: THREE.Material,
-  warmGlowMat: THREE.Material,
-  thickness = 0.42
-): void {
-  const segW = lx1 - lx0;
-  if (segW < 0.8) return;
-  const midX = (lx0 + lx1) * 0.5;
-
-  // Lower solid dado plinth + upper wall header framing large recessed storefront glass windows
-  const dado = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.15, thickness), dadoMat);
-  dado.position.set(midX, 0.575, 0);
-  dado.receiveShadow = true;
-  parent.add(dado);
-
-  const upperWall = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.35, thickness), wallMat);
-  upperWall.position.set(midX, wallHeight - 0.675, 0);
-  upperWall.receiveShadow = true;
-  parent.add(upperWall);
-
-  // Subtle horizontal fascia trim band above glass bays
-  const band = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.08, 0.22, thickness + 0.16), trimMat);
-  band.position.set(midX, 4.08, 0.06);
-  parent.add(band);
-
-  // Subdivide into recessed glass bays framed by solid masonry piers
-  const bayCount = Math.max(1, Math.round(segW / 4.2));
-  const bayW = segW / bayCount;
-  const glassH = wallHeight - 2.5;
-  const glassY = 1.15 + glassH * 0.5;
-
-  for (let i = 0; i <= bayCount; i++) {
-    const px = lx0 + i * bayW;
-    const pierW = i === 0 || i === bayCount ? 0.56 : 0.44;
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(pierW, glassH + 0.1, thickness + 0.06), wallMat);
-    pier.position.set(px, glassY, 0);
-    parent.add(pier);
-
-    if (i < bayCount) {
-      const gx = px + bayW * 0.5;
-      const paneW = bayW - 0.46;
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(paneW - 0.12, glassH - 0.1), warmGlowMat);
-      glow.position.set(gx, glassY, -0.06);
-      const glowBack = glow.clone();
-      glowBack.rotation.y = Math.PI;
-      glowBack.position.z = -0.14;
-      parent.add(glow, glowBack);
-
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.08), glassMat);
-      glass.position.set(gx, glassY, 0.02);
-      parent.add(glass);
-
-      const mullTop = new THREE.Mesh(new THREE.BoxGeometry(paneW + 0.08, 0.1, 0.14), windowFrameMat);
-      mullTop.position.set(gx, 1.15 + glassH, 0.04);
-      const mullBot = mullTop.clone();
-      mullBot.position.y = 1.15;
-      const mullMid = new THREE.Mesh(new THREE.BoxGeometry(0.08, glassH, 0.14), windowFrameMat);
-      mullMid.position.set(gx, glassY, 0.04);
-      parent.add(mullTop, mullBot, mullMid);
-    }
-  }
-}
-
-function addUpperGymOrHostelWindows(
-  parent: THREE.Group,
-  frameLen: number,
-  baseY: number,
-  floorHeight: number,
-  frameMat: THREE.Material,
-  glassMat: THREE.Material,
-  chajjaMat?: THREE.Material
-): void {
-  const halfLen = frameLen * 0.5;
-  const bayCount = Math.max(4, Math.floor((frameLen - 2.4) / 4.4));
-  const usable = frameLen - 2.4;
-  const step = usable / bayCount;
-  const winW = Math.min(3.4, step - 0.9);
-  const winH = Math.min(2.25, floorHeight - 1.1);
-  const wy = baseY + floorHeight * 0.52;
-
-  for (let i = 0; i < bayCount; i++) {
-    const wx = -halfLen + 1.2 + (i + 0.5) * step;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.08), glassMat);
-    glass.position.set(wx, wy, 0.08);
-    parent.add(glass);
-
-    const fTop = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.16, 0.12, 0.16), frameMat);
-    fTop.position.set(wx, wy + winH * 0.5, 0.1);
-    const fBot = fTop.clone();
-    fBot.position.y = wy - winH * 0.5;
-    const fL = new THREE.Mesh(new THREE.BoxGeometry(0.12, winH, 0.16), frameMat);
-    fL.position.set(wx - winW * 0.5, wy, 0.1);
-    const fR = fL.clone();
-    fR.position.x = wx + winW * 0.5;
-    const fM = new THREE.Mesh(new THREE.BoxGeometry(0.08, winH, 0.14), frameMat);
-    fM.position.set(wx, wy, 0.1);
-    parent.add(fTop, fBot, fL, fR, fM);
-
-    if (chajjaMat) {
-      const chajja = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.48, 0.12, 0.55), chajjaMat);
-      chajja.position.set(wx, wy + winH * 0.5 + 0.12, 0.34);
-      parent.add(chajja);
-    }
-  }
-}
-
 function addVintageLampPost(
   parent: THREE.Object3D,
   x: number,
@@ -588,11 +478,421 @@ function addVintageLampPost(
   parent.add(g);
 }
 
+function createPatternedDadoTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#84cc16';
+  ctx.fillRect(0, 0, w, h);
+
+  // Crisp diagonal bright-yellow & deep-lime geometric corner stripes (step_61 bottom-left)
+  ctx.fillStyle = '#f4c430';
+  for (let x = -128; x < w + 128; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 22, 0);
+    ctx.lineTo(x - 10, h);
+    ctx.lineTo(x - 32, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#4d7c0f';
+  ctx.fillRect(0, h - 18, w, 18);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, w, 8);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createTerracottaArcadeTexture(): THREE.CanvasTexture {
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#b84a32';
+  ctx.fillRect(0, 0, s, s);
+  let seed = 421;
+  const rng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,212,188,0.09)' : 'rgba(84,22,12,0.12)';
+    ctx.fillRect(rng() * s, rng() * s, 4 + rng() * 5, 3 + rng() * 4);
+  }
+  ctx.fillStyle = 'rgba(72,20,10,0.16)';
+  for (let y = 32; y < s; y += 32) {
+    ctx.fillRect(0, y, s, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createRedBrickTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ede7df';
+  ctx.fillRect(0, 0, w, h);
+  const rows = 10;
+  const cols = 4;
+  const rh = h / rows;
+  const cw = w / cols;
+  const tones = ['#9d3b2d', '#b04535', '#8c3226', '#a84132'];
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      ctx.fillStyle = tones[(r * 3 + col + 4) % tones.length];
+      ctx.fillRect(col * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createGhsBillboardTexture(
+  kicker: string,
+  title: string,
+  subtitle: string,
+  primaryHex: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const w = 768;
+  const h = 384;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, primaryHex);
+  grad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Decorative diagonal accent stripes
+  ctx.fillStyle = accentHex;
+  ctx.globalAlpha = 0.22;
+  ctx.beginPath();
+  ctx.moveTo(w - 220, 0);
+  ctx.lineTo(w, 0);
+  ctx.lineTo(w, h);
+  ctx.lineTo(w - 340, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = accentHex;
+  ctx.font = '800 28px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(kicker, 48, 86, w - 96);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 66px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(title, 48, 184, w - 96);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 28px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(subtitle, 48, 272, w - 96);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createArchSpandrelMesh(
+  clearW: number,
+  botY: number,
+  crownY: number,
+  topY: number,
+  depth: number,
+  wallMat: THREE.Material,
+  trimMat?: THREE.Material
+): THREE.Group {
+  const grp = new THREE.Group();
+  const halfW = clearW * 0.5;
+  const segs = 16;
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfW, topY);
+  shape.lineTo(-halfW, botY);
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const x = -halfW * Math.cos(Math.PI * t);
+    const y = botY + (crownY - botY) * Math.sin(Math.PI * t);
+    shape.lineTo(x, y);
+  }
+  shape.lineTo(halfW, topY);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  geo.translate(0, 0, -depth * 0.5);
+  const mesh = new THREE.Mesh(geo, wallMat);
+  mesh.receiveShadow = true;
+  grp.add(mesh);
+
+  if (trimMat) {
+    const tBand = 0.14;
+    const trimShape = new THREE.Shape();
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const x = -(halfW - 0.02) * Math.cos(Math.PI * t);
+      const y = botY + (crownY - botY) * Math.sin(Math.PI * t);
+      if (i === 0) trimShape.moveTo(x, y);
+      else trimShape.lineTo(x, y);
+    }
+    for (let i = segs; i >= 0; i--) {
+      const t = i / segs;
+      const x = -(halfW + 0.02) * Math.cos(Math.PI * t);
+      const y = botY + (crownY - botY + tBand) * Math.sin(Math.PI * t);
+      trimShape.lineTo(x, y);
+    }
+    trimShape.closePath();
+    const trimGeo = new THREE.ExtrudeGeometry(trimShape, {
+      depth: depth + 0.08,
+      bevelEnabled: false,
+    });
+    trimGeo.translate(0, 0, -(depth + 0.08) * 0.5);
+    grp.add(new THREE.Mesh(trimGeo, trimMat));
+  }
+
+  return grp;
+}
+
+function addRooftopVentBand(
+  parent: THREE.Object3D,
+  poly: readonly [number, number][],
+  roofY: number,
+  whiteMat: THREE.Material,
+  ventMat: THREE.Material
+): void {
+  const n = poly.length;
+  if (n < 3) return;
+  const bandPositions: number[] = [];
+  const ventMatrices: THREE.Matrix4[] = [];
+  const tmp = new THREE.Object3D();
+
+  // Compute signed area so outward normals match createExtrudedPolygonMesh
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  const ordered = area < 0 ? [...poly].reverse() : poly;
+
+  const y0 = roofY - 0.58;
+  const y1 = roofY - 0.02;
+  const out = 0.24;
+
+  for (let i = 0; i < n; i++) {
+    const a = ordered[i];
+    const b = ordered[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.8) continue;
+    const nx = dz / len;
+    const nz = -dx / len;
+    const ax = a[0] + nx * out;
+    const az = a[1] + nz * out;
+    const bx = b[0] + nx * out;
+    const bz = b[1] + nz * out;
+
+    bandPositions.push(ax, y0, az, bx, y0, bz, bx, y1, bz);
+    bandPositions.push(ax, y0, az, bx, y1, bz, ax, y1, az);
+    bandPositions.push(a[0], y1, a[1], b[0], y1, b[1], bx, y1, bz);
+    bandPositions.push(a[0], y1, a[1], bx, y1, bz, ax, y1, az);
+
+    if (len >= 9) {
+      const yaw = Math.atan2(nx, nz);
+      const count = Math.max(2, Math.floor(len / 4.2));
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        tmp.position.set(
+          a[0] + dx * t + nx * (out + 0.03),
+          (y0 + y1) * 0.5,
+          a[1] + dz * t + nz * (out + 0.03)
+        );
+        tmp.rotation.set(0, yaw, 0);
+        tmp.scale.set(1.25, 0.26, 0.06);
+        tmp.updateMatrix();
+        ventMatrices.push(tmp.matrix.clone());
+      }
+    }
+  }
+
+  if (bandPositions.length > 0) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(bandPositions, 3));
+    geo.computeVertexNormals();
+    parent.add(new THREE.Mesh(geo, whiteMat));
+  }
+  if (ventMatrices.length > 0) {
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), ventMat, ventMatrices.length);
+    ventMatrices.forEach((mat, idx) => inst.setMatrixAt(idx, mat));
+    inst.instanceMatrix.needsUpdate = true;
+    parent.add(inst);
+  }
+}
+
+function addBlueWasteBin(
+  parent: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  blueMat: THREE.Material,
+  darkMat: THREE.Material
+): void {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.72, 12), blueMat);
+  body.position.y = 0.36;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.25, 0.08, 12), darkMat);
+  collar.position.y = 0.72;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    blueMat
+  );
+  dome.position.y = 0.76;
+  g.add(body, collar, dome);
+  parent.add(g);
+}
+
+function addShadeTree(
+  parent: THREE.Object3D,
+  x: number,
+  z: number,
+  scale = 1
+): void {
+  const m = getMaterials();
+  const t = new THREE.Group();
+  t.position.set(x, 0, z);
+  t.scale.setScalar(scale);
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 3.2, 8), m.trunk);
+  trunk.position.y = 1.6;
+  t.add(trunk);
+
+  const lobes: [number, number, number, number, THREE.Material][] = [
+    [0, 4.1, 0, 1.85, m.foliage],
+    [-1.05, 3.65, 0.55, 1.25, m.foliageLight],
+    [1.0, 3.7, -0.5, 1.28, m.foliageLight],
+    [0.25, 4.75, 0.35, 1.2, m.foliage],
+  ];
+  for (const [lx, ly, lz, r, mat] of lobes) {
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+    crown.position.set(lx, ly, lz);
+    crown.scale.set(1.12, 0.84, 1.05);
+    t.add(crown);
+  }
+  parent.add(t);
+}
+
+function addParkBench(
+  parent: THREE.Object3D,
+  x: number,
+  z: number,
+  rotY: number,
+  woodMat: THREE.Material,
+  darkMat: THREE.Material
+): void {
+  const b = new THREE.Group();
+  b.position.set(x, 0, z);
+  b.rotation.y = rotY;
+  for (const lx of [-0.78, 0.78]) {
+    const legF = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), darkMat);
+    legF.position.set(lx, 0.22, 0.2);
+    const legB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.86, 0.08), darkMat);
+    legB.position.set(lx, 0.43, -0.2);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.48), darkMat);
+    arm.position.set(lx, 0.62, 0);
+    b.add(legF, legB, arm);
+  }
+  for (const oz of [-0.14, 0.02, 0.18]) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.05, 0.12), woodMat);
+    slat.position.set(0, 0.46, oz);
+    b.add(slat);
+  }
+  for (const oy of [0.64, 0.8]) {
+    const bSlat = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.1, 0.05), woodMat);
+    bSlat.position.set(0, oy, -0.21);
+    bSlat.rotation.x = -0.14;
+    b.add(bSlat);
+  }
+  parent.add(b);
+}
+
 function buildRealBuildings(
   parent: THREE.Group,
   _interactables: InteractableItem[]
 ): void {
   const m = getMaterials();
+
+  // Multi-tone Rajasthani GHS Hostel materials (step_180_shot_1.png)
+  const boysHostelTex = createGhsMultiToneHostelTexture('boys');
+  const boysHostelMat = new THREE.MeshStandardMaterial({
+    map: boysHostelTex.map,
+    emissive: new THREE.Color(0xffd699),
+    emissiveMap: boysHostelTex.emissiveMap,
+    emissiveIntensity: 0.05,
+    roughness: 0.8,
+    metalness: 0.03,
+    side: THREE.DoubleSide,
+  });
+  const girlsHostelTex = createGhsMultiToneHostelTexture('girls');
+  const girlsHostelMat = new THREE.MeshStandardMaterial({
+    map: girlsHostelTex.map,
+    emissive: new THREE.Color(0xffe4c4),
+    emissiveMap: girlsHostelTex.emissiveMap,
+    emissiveIntensity: 0.05,
+    roughness: 0.8,
+    metalness: 0.03,
+    side: THREE.DoubleSide,
+  });
+  const crenelParapetMat = new THREE.MeshStandardMaterial({
+    color: 0xdf7654,
+    roughness: 0.78,
+    side: THREE.DoubleSide,
+  });
+  const roofVentMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.82,
+    metalness: 0.12,
+  });
+  const ghsBlueBinMat = new THREE.MeshStandardMaterial({
+    color: 0x1d6fe8,
+    roughness: 0.36,
+    metalness: 0.08,
+  });
 
   const roofTerracottaMat = new THREE.MeshStandardMaterial({
     color: 0xc9b5a0,
@@ -636,16 +936,16 @@ function buildRealBuildings(
 
     if (b.category === 'hostel_boys' || b.category === 'hostel_girls') {
       const isBoys = b.category === 'hostel_boys';
-      // Upgraded YouTube-accurate mustard-yellow (m.hostelWarm) & coral-peach (m.hostelCool)
-      // with white projecting floor/window chajjas!
-      const wallMat = isBoys ? m.hostelWarm : m.hostelCool;
+      // Multi-tone Rajasthani GHS hostels (step_180_shot_1.png): terracotta/peach/mustard bays
+      // with terracotta crenellated parapet, sandstone plinth & crisp white rooftop vent band!
+      const wallMat = isBoys ? boysHostelMat : girlsHostelMat;
       const roofMat = isBoys ? roofTerracottaMat : roofCoolMat;
       const uvScaleV = b.height * (5 / Math.max(1, b.levels));
       const isCloseHero = b.name === 'B1 Block' || b.name === 'B2 Block' || b.name === 'G2 Block';
 
       const mesh = createExtrudedPolygonMesh(b.polygon, b.height, wallMat, roofMat, {
         chajjaMat: m.whitePlaster,
-        parapetMat: m.whitePlaster,
+        parapetMat: crenelParapetMat,
         plinthMat: m.sandstoneDark,
         plinthHeight: 0.78,
         floorCount: b.levels,
@@ -656,6 +956,9 @@ function buildRealBuildings(
         uvScaleV,
       });
       parent.add(mesh);
+
+      // Crisp white upper vent band detail along rooftops (step_180_shot_1.png)
+      addRooftopVentBand(parent, b.polygon, b.height, m.whitePlaster, roofVentMat);
 
       // Rooftop blue overhead water tanks strictly inside footprint
       addRooftopWaterTanks(parent, roofPts, b.height, blueTankMat);
@@ -688,39 +991,96 @@ function buildRealBuildings(
       addSolidPolygon(b.polygon, 0, b.height + 1.0, b.name);
     } else if (b.category === 'mess_ghs') {
       if (b.id === 1141643445) {
-        // Blue Spring Mess & Gym (step_61_shot_2_ghs_06_42_tedx_chowk.png)
-        // Edge 2 ([-310.1,213] -> [-349.3,227.2]) faces South-East toward TEDx Chowk
-        const terracottaOrangeMat = new THREE.MeshStandardMaterial({
-          color: 0xd96b27,
+        // Blue Spring Mess & Gym (step_61_shot_2)
+        // Monumental 3-bay terracotta-orange & bright-yellow structural frame facade along edge 2 (length ≈ 41.7m)
+        const terracottaMat = new THREE.MeshStandardMaterial({
+          color: 0xd96236,
           roughness: 0.78,
           metalness: 0.04,
           side: THREE.DoubleSide,
         });
         const brightYellowMat = new THREE.MeshStandardMaterial({
-          color: 0xfacc15,
-          roughness: 0.42,
+          color: 0xf4c430,
+          roughness: 0.44,
           metalness: 0.06,
           side: THREE.DoubleSide,
         });
-        const gymGlassMat = new THREE.MeshStandardMaterial({
-          color: 0x1e3a4c,
-          roughness: 0.16,
-          metalness: 0.72,
+        const bsSteelMat = new THREE.MeshStandardMaterial({
+          color: 0xd4d8de,
+          roughness: 0.24,
+          metalness: 0.88,
+        });
+        const bsBalustradeGlassMat = new THREE.MeshStandardMaterial({
+          color: 0xdff2fb,
+          roughness: 0.1,
+          metalness: 0.18,
           transparent: true,
-          opacity: 0.56,
+          opacity: 0.28,
+          depthWrite: false,
           side: THREE.DoubleSide,
         });
-        const warmLobbyGlowMat = new THREE.MeshStandardMaterial({
-          color: 0xffe4b5,
-          emissive: new THREE.Color(0xffb85c),
-          emissiveIntensity: 0.42,
-          roughness: 0.6,
-          side: THREE.DoubleSide,
+        const addBsBalustrade = (
+          target: THREE.Object3D,
+          ax: number,
+          az: number,
+          bx: number,
+          bz: number,
+          baseY: number,
+          height: number
+        ): void => {
+          const dx = bx - ax;
+          const dz = bz - az;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.2) return;
+          const yaw = -Math.atan2(dz, dx);
+          const mx = (ax + bx) * 0.5;
+          const mz = (az + bz) * 0.5;
+
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.09), bsSteelMat);
+          shoe.position.set(mx, baseY + 0.04, mz);
+          shoe.rotation.y = yaw;
+          const glass = new THREE.Mesh(
+            new THREE.BoxGeometry(len - 0.08, height - 0.14, 0.045),
+            bsBalustradeGlassMat
+          );
+          glass.position.set(mx, baseY + 0.08 + (height - 0.14) * 0.5, mz);
+          glass.rotation.y = yaw;
+          const topRail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, 0.065, 0.085), bsSteelMat);
+          topRail.position.set(mx, baseY + height - 0.03, mz);
+          topRail.rotation.y = yaw;
+          target.add(shoe, glass, topRail);
+
+          const postCount = Math.max(2, Math.ceil(len / 2.6) + 1);
+          const postGeo = new THREE.BoxGeometry(0.06, height, 0.06);
+          for (let p = 0; p < postCount; p++) {
+            const t = postCount === 1 ? 0.5 : p / (postCount - 1);
+            const post = new THREE.Mesh(postGeo, bsSteelMat);
+            post.position.set(ax + dx * t, baseY + height * 0.5, az + dz * t);
+            post.rotation.y = yaw;
+            target.add(post);
+          }
+        };
+        const cornerDadoMat = new THREE.MeshStandardMaterial({
+          map: createPatternedDadoTexture(),
+          roughness: 0.65,
+          metalness: 0.04,
+        });
+        const ybCurbMat = new THREE.MeshStandardMaterial({
+          map: createYellowBlackCurbTexture(8),
+          roughness: 0.82,
+          metalness: 0.02,
+        });
+        const hedgeMat = new THREE.MeshStandardMaterial({
+          color: 0x2d5a27,
+          roughness: 0.92,
+          metalness: 0.0,
         });
 
-        // Open-air Ground Floor Mess (skip edges 1, 2, 3 — open colonnade!) + solid rear buffet wall (edge 0)
-        const groundMesh = createExtrudedPolygonMesh(b.polygon, 5.4, terracottaOrangeMat, roofTerracottaMat, {
+        // Ground Floor open colonnade (skip edges 1, 2, 3) + solid rear buffet wall (edge 0)
+        // skipRoof so the 4-part walkable tile slab & open stairwell cutout in interiors.ts show cleanly
+        const groundMesh = createExtrudedPolygonMesh(b.polygon, 5.4, terracottaMat, roofTerracottaMat, {
           skipWallIndices: new Set([1, 2, 3]),
+          skipRoof: true,
           plinthMat: m.sandstoneDark,
           plinthHeight: 0.25,
           floorCount: 1,
@@ -729,191 +1089,237 @@ function buildRealBuildings(
         });
         parent.add(groundMesh);
 
-        // Single enclosed 1st-floor GYM level (y = 5.4 .. 10.2) + flat roof (NO extra 3rd floor!)
+        // Open-air 1st-floor Fitness Studio & Terrace (baseY = 5.4, height = 4.8m — NO enclosing side/front walls!)
         const upperH = 4.8;
         const gymTopY = 5.4 + upperH;
-        const upperMesh = createExtrudedPolygonMesh(b.polygon, upperH, terracottaOrangeMat, roofTerracottaMat, {
+        const upperMesh = createExtrudedPolygonMesh(b.polygon, upperH, terracottaMat, roofTerracottaMat, {
           baseY: 5.4,
-          chajjaMat: brightYellowMat,
-          parapetMat: brightYellowMat,
+          skipWallIndices: new Set([1, 2, 3]),
+          chajjaMat: m.whitePlaster,
+          parapetMat: terracottaMat,
           floorCount: 1,
-          chajjaOverhang: 0.85,
+          chajjaOverhang: 0.48,
           castShadow: true,
           receiveShadow: true,
         });
         parent.add(upperMesh);
 
         for (const rp of roofPts.slice(0, 2)) {
-          buildChhatri(parent, rp[0], gymTopY, rp[1], 0.82);
+          buildChhatri(parent, rp[0], gymTopY, rp[1], 0.8);
         }
 
-        // Front edge 2 frame facing TEDx Chowk
+        // Front edge 2 frame facing TEDx Chowk (length ≈ 41.69m)
         const v2 = b.polygon[2];
         const v3 = b.polygon[3];
         const frame = buildOrientedFrame(v2, v3, 0, 1, [0.341, 0.94]);
         const halfLen = frame.length * 0.5;
-        const doorHalf = 3.2; // 6.4m wide clear open double-door entrance
 
         const front = new THREE.Group();
         front.name = 'BlueSpringMessFront';
         front.position.set(frame.originX, 0, frame.originZ);
         front.rotation.y = frame.yaw;
 
-        // Open-air front colonnade pillars — NO solid wing walls so diners see straight into Blue Spring!
-        for (const px of [-halfLen + 0.6, -12.8, -doorHalf, doorHalf, 12.8, halfLen - 0.6]) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 5.4, 14), terracottaOrangeMat);
-          col.position.set(px, 2.7, 0);
-          front.add(col);
-          const colTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.34, 14), brightYellowMat);
-          colTrim.position.set(px, 0.17, 0);
-          front.add(colTrim);
+        // 4 monumental terracotta-orange rectangular piers dividing front into 3 grand ~12m open bays
+        const pierXs = [-halfLen + 1.05, -halfLen / 3, halfLen / 3, halfLen - 1.05];
+        for (const px of pierXs) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(2.1, 10.35, 1.15), terracottaMat);
+          pier.position.set(px, 5.175, 0.08);
+          pier.castShadow = true;
+          pier.receiveShadow = true;
+          front.add(pier);
+
+          const [pwx, pwz] = frame.toWorld(px, 0.08);
+          addBoxCollider(pwx, 5.175, pwz, 1.9, 10.35, 1.2, 'Blue Spring Front Pier');
         }
 
-        // Open doorway transom header (y = 3.85..5.4) + wide-open glass double doors
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.16, 1.55, 0.42), terracottaOrangeMat);
-        lintel.position.set(0, 4.625, 0);
-        front.add(lintel);
-        const headTrim = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.3, 0.22, 0.58), brightYellowMat);
-        headTrim.position.set(0, 3.86, 0.06);
-        front.add(headTrim);
+        // Bright-yellow horizontal structural spandrel beams running cleanly across full length
+        const colonnadeLintel = new THREE.Mesh(
+          new THREE.BoxGeometry(frame.length + 0.14, 0.42, 0.86),
+          brightYellowMat
+        );
+        colonnadeLintel.position.set(0, 4.15, 0.12);
+        const floorFascia = new THREE.Mesh(
+          new THREE.BoxGeometry(frame.length + 0.2, 0.58, 1.08),
+          brightYellowMat
+        );
+        floorFascia.position.set(0, 5.5, 0.16);
+        const topBand = new THREE.Mesh(
+          new THREE.BoxGeometry(frame.length + 0.16, 0.42, 0.94),
+          brightYellowMat
+        );
+        topBand.position.set(0, 9.95, 0.14);
+        // Overhanging crisp white roof cornice
+        const whiteCornice = new THREE.Mesh(
+          new THREE.BoxGeometry(frame.length + 0.72, 0.28, 1.45),
+          m.whitePlaster
+        );
+        whiteCornice.position.set(0, 10.38, 0.26);
+        front.add(colonnadeLintel, floorFascia, topBand, whiteCornice);
 
+        // Subtle lime-green/yellow patterned lower dado accent blocks ONLY on the outer corners (step_61!)
         for (const side of [-1, 1] as const) {
-          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.86, 0.54), m.darkMetal);
-          jamb.position.set(side * doorHalf, 1.93, 0.02);
-          front.add(jamb);
-
-          // Swung-open glass door leaves parked parallel/angled out of walkway
-          const leafPivot = new THREE.Group();
-          leafPivot.position.set(side * (doorHalf - 0.1), 0, 0.16);
-          leafPivot.rotation.y = side * -1.42;
-          const doorW = 1.6;
-          const dir = -side;
-          const dFrame = new THREE.Mesh(new THREE.BoxGeometry(doorW, 3.55, 0.08), gymGlassMat);
-          dFrame.position.set(dir * doorW * 0.5, 1.82, 0);
-          const dTop = new THREE.Mesh(new THREE.BoxGeometry(doorW, 0.14, 0.12), m.darkMetal);
-          dTop.position.set(dir * doorW * 0.5, 3.56, 0);
-          const dBot = dTop.clone();
-          dBot.position.y = 0.1;
-          const dEdge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.55, 0.12), m.darkMetal);
-          dEdge.position.set(dir * doorW, 1.82, 0);
-          leafPivot.add(dFrame, dTop, dBot, dEdge);
-          front.add(leafPivot);
+          const dado = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 0.62), cornerDadoMat);
+          dado.position.set(side * (halfLen - 2.6), 0.55, 0.24);
+          dado.receiveShadow = true;
+          front.add(dado);
         }
 
-        // Bright yellow overhanging entrance canopy + support columns cleanly outside the 6.4m gap
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.34, 3.8), brightYellowMat);
-        canopy.position.set(0, 4.02, 1.95);
-        canopy.castShadow = true;
-        canopy.receiveShadow = true;
-        const canopySkirt = new THREE.Mesh(new THREE.BoxGeometry(11.56, 0.14, 3.96), m.darkMetal);
-        canopySkirt.position.set(0, 3.84, 1.95);
-        front.add(canopy, canopySkirt);
+        // Open-air 1st-floor bays with waist-high brushed-steel & clear-glass balustrades (y = 5.4..6.5)
+        for (let bIdx = 0; bIdx < 3; bIdx++) {
+          const bayL = pierXs[bIdx] + 1.05;
+          const bayR = pierXs[bIdx + 1] - 1.05;
+          const bayCX = (bayL + bayR) * 0.5;
 
-        for (const cx of [-4.6, 4.6]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.86, 10), m.darkMetal);
-          post.position.set(cx, 1.93, 3.45);
-          front.add(post);
+          addBsBalustrade(front, bayL, 0.12, bayR, 0.12, 5.4, 1.1);
+
+          // Integrated terracotta-framed "FITNESS STUDIO" plaque suspended under top yellow spandrel of middle bay
+          if (bIdx === 1) {
+            for (const hx of [bayCX - 2.2, bayCX + 2.2]) {
+              const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8), bsSteelMat);
+              hanger.position.set(hx, 9.72, 0.54);
+              front.add(hanger);
+            }
+            const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.96, 0.16), terracottaMat);
+            plaqueFrame.position.set(bayCX, 9.24, 0.58);
+            const plaque = makeSignMesh('FITNESS STUDIO', 'CARDIO • WEIGHTS • FUNCTIONAL ZONE', 5.42, 0.72, {
+              bg: '#1c1917',
+              fg: '#fef08a',
+              accent: '#f4c430',
+              emissiveIntensity: 0.92,
+              doubleSide: false,
+            });
+            plaque.position.set(bayCX, 9.24, 0.67);
+            front.add(plaqueFrame, plaque);
+          }
         }
 
-        // "BLUE SPRING MESS & GYM" marquee signboard on canopy fascia
-        const marquee = makeSignMesh('BLUE SPRING MESS & GYM', 'WARLI DINING HALL • FITNESS STUDIO', 10.6, 1.65, {
+        // Clean integrated "BLUE SPRING MESS & GYM" fascia sign proud of central yellow belt (front face z = 0.70!)
+        const fasciaBack = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.04, 0.1), m.darkMetal);
+        fasciaBack.position.set(0, 5.55, 0.76);
+        const fasciaSign = makeSignMesh('BLUE SPRING MESS & GYM', 'WARLI DINING HALL • FITNESS STUDIO', 10.6, 0.9, {
           bg: '#7f1d1d',
           fg: '#fef3c7',
-          accent: '#facc15',
-          emissiveIntensity: 0.92,
+          accent: '#f4c430',
+          emissiveIntensity: 0.95,
           doubleSide: false,
         });
-        marquee.position.set(0, 5.02, 3.95);
-        const marqueeBack = new THREE.Mesh(new THREE.BoxGeometry(10.9, 1.82, 0.22), m.darkMetal);
-        marqueeBack.position.set(0, 5.02, 3.82);
-        front.add(marqueeBack, marquee);
-
-        // Upper-floor gym recessed glass windows + bright yellow fascia + glowing "FITNESS STUDIO • GYM" signage
-        const upperBand1 = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.3, 0.4, 0.65), brightYellowMat);
-        upperBand1.position.set(0, 5.5, 0.2);
-        const upperBand2 = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.3, 0.42, 0.65), brightYellowMat);
-        upperBand2.position.set(0, 9.1, 0.2);
-        front.add(upperBand1, upperBand2);
-
-        addUpperGymOrHostelWindows(front, frame.length, 5.65, 3.35, m.whitePlaster, gymGlassMat, brightYellowMat);
-        addUpperGymOrHostelWindows(front, frame.length, 9.2, 3.25, m.whitePlaster, gymGlassMat, brightYellowMat);
-
-        // Positioned proud of the 0.85m upperMesh chajja overhang so nothing clips the illuminated banner
-        const gymBannerBack = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.56, 0.2), m.darkMetal);
-        gymBannerBack.position.set(0, 9.0, 0.96);
-        const gymBanner = makeSignMesh('FITNESS STUDIO • GYM', 'CARDIO • WEIGHTS • FUNCTIONAL ZONE', 11.2, 1.4, {
-          bg: '#0f172a',
-          fg: '#fef08a',
-          accent: '#f97316',
-          emissiveIntensity: 1.05,
-          doubleSide: false,
-        });
-        gymBanner.position.set(0, 9.0, 1.08);
-        front.add(gymBannerBack, gymBanner);
+        fasciaSign.position.set(0, 5.55, 0.82);
+        front.add(fasciaBack, fasciaSign);
 
         // Roof-level landmark sign facing TEDx Chowk
-        const roofMarquee = makeSignMesh('BLUE SPRING MESS', 'GOOD HOST SPACES • DINING & GYM', 14.2, 2.8, {
+        const roofMarquee = makeSignMesh('BLUE SPRING MESS', 'GOOD HOST SPACES • DINING & GYM', 13.8, 2.5, {
           bg: '#7f1d1d',
           fg: '#fef3c7',
-          accent: '#facc15',
-          emissiveIntensity: 0.9,
+          accent: '#f4c430',
+          emissiveIntensity: 0.88,
           doubleSide: true,
         });
-        roofMarquee.position.set(0, 10.2 + 2.25, -1.2);
+        roofMarquee.position.set(0, gymTopY + 1.95, -1.2);
         front.add(roofMarquee);
 
-        // Smooth paved entrance threshold apron
-        const apron = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.06, 4.4), m.paver);
-        apron.position.set(0, 0.03, 2.1);
+        // Wide open paved entrance walk across front (central 9.0m+ unobstructed!)
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 1.2, 0.06, 5.4), m.paver);
+        apron.position.set(0, 0.03, 2.4);
         apron.receiveShadow = true;
         front.add(apron);
 
+        // Front Streetscape flanking the central 9.0m clear walk (|lx| >= 6.5m)
+        const hedgeSpans: [number, number][] = [
+          [-halfLen, -6.5],
+          [6.5, halfLen],
+        ];
+        for (const [hx0, hx1] of hedgeSpans) {
+          const hLen = hx1 - hx0;
+          const hMid = (hx0 + hx1) * 0.5;
+          // Yellow-and-black striped curbs edging the hedge bed
+          const curbFront = new THREE.Mesh(new THREE.BoxGeometry(hLen + 0.16, 0.22, 0.22), ybCurbMat);
+          curbFront.position.set(hMid, 0.11, 4.55);
+          const curbBack = curbFront.clone();
+          curbBack.position.z = 3.05;
+          const curbInner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.72), ybCurbMat);
+          curbInner.position.set(hx0 > 0 ? hx0 : hx1, 0.11, 3.8);
+          front.add(curbFront, curbBack, curbInner);
+
+          // Trimmed rounded dark-green hedge (0.95m tall)
+          const hedgeCore = new THREE.Mesh(new THREE.BoxGeometry(hLen - 0.3, 0.72, 1.18), hedgeMat);
+          hedgeCore.position.set(hMid, 0.44, 3.8);
+          front.add(hedgeCore);
+          const crownCount = Math.max(4, Math.floor(hLen / 1.4));
+          for (let cIdx = 0; cIdx < crownCount; cIdx++) {
+            const cx = hx0 + 0.5 + (cIdx + 0.5) * ((hLen - 1.0) / crownCount);
+            const lump = new THREE.Mesh(new THREE.SphereGeometry(0.66, 8, 6), hedgeMat);
+            lump.scale.set(1.22, 0.62, 0.92);
+            lump.position.set(cx, 0.56, 3.8);
+            front.add(lump);
+          }
+        }
+
+        // 2 shade trees (lx = ±13.5, lz = 4.4), 2 wooden slat park benches (lx = ±8.2, lz = 2.6),
+        // and 2 bright blue cylindrical waste bins (lx = ±10.2, lz = 2.8)
+        for (const side of [-1, 1] as const) {
+          addShadeTree(front, side * 13.5, 4.4, 0.92);
+          addParkBench(front, side * 8.2, 2.6, 0, m.wood, m.darkMetal);
+          addBlueWasteBin(front, side * 10.2, 0.06, 2.8, ghsBlueBinMat, m.darkMetal);
+        }
+
         parent.add(front);
 
-        // Corner masonry support piers holding up the 1st-floor Gym slab cleanly on the open-air ground floor
-        for (const pt of b.polygon) {
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.4, 0.95), terracottaOrangeMat);
-          pier.position.set(pt[0], 2.7, pt[1]);
+        // Full-height corner piers (0..10.2) anchoring rear & side edges of the open-air 1st floor
+        for (const pt of [b.polygon[0], b.polygon[1]]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 10.2, 0.95), terracottaMat);
+          pier.position.set(pt[0], 5.1, pt[1]);
+          pier.castShadow = true;
+          pier.receiveShadow = true;
           parent.add(pier);
-          addBoxCollider(pt[0], 2.7, pt[1], 1.0, 5.4, 1.0, 'Blue Spring Corner Pier');
+          addBoxCollider(pt[0], 5.1, pt[1], 1.0, 10.2, 1.0, 'Blue Spring Corner Pier');
         }
-        // Solid ground-to-roof collider ONLY on rear buffet wall (edge 0); 1st-floor gym edges stay solid above y=5.4
+        // Open-air upper West & East edge beams + waist-high brushed-steel & clear-glass balustrades (y = 5.4..6.5)
+        for (const edgeIdx of [1, 3]) {
+          const ea = b.polygon[edgeIdx];
+          const eb = b.polygon[(edgeIdx + 1) % b.polygon.length];
+          const eLen = Math.hypot(eb[0] - ea[0], eb[1] - ea[1]);
+          const eYaw = -Math.atan2(eb[1] - ea[1], eb[0] - ea[0]);
+          const emx = (ea[0] + eb[0]) * 0.5;
+          const emz = (ea[1] + eb[1]) * 0.5;
+          const sideFascia = new THREE.Mesh(new THREE.BoxGeometry(eLen, 0.42, 0.5), brightYellowMat);
+          sideFascia.position.set(emx, 5.29, emz);
+          sideFascia.rotation.y = eYaw;
+          const sideCornice = new THREE.Mesh(new THREE.BoxGeometry(eLen + 0.16, 0.28, 0.72), m.whitePlaster);
+          sideCornice.position.set(emx, 10.28, emz);
+          sideCornice.rotation.y = eYaw;
+          parent.add(sideFascia, sideCornice);
+          addBsBalustrade(parent, ea[0], ea[1], eb[0], eb[1], 5.4, 1.1);
+        }
+        // Solid ground-to-roof collider ONLY on rear buffet wall (edge 0); waist-high balustrade colliders (5.4..6.6) on open edges 1, 2, 3
         const bsRearA = b.polygon[0];
         const bsRearB = b.polygon[1];
         addWallSegment(bsRearA[0], bsRearA[1], bsRearB[0], bsRearB[1], 0.35, 0, 10.7, 'Blue Spring Rear Wall');
         for (const edgeIdx of [1, 2, 3]) {
           const ea = b.polygon[edgeIdx];
           const eb = b.polygon[(edgeIdx + 1) % b.polygon.length];
-          addWallSegment(ea[0], ea[1], eb[0], eb[1], 0.35, 5.4, 10.7, `Blue Spring Gym Wall ${edgeIdx}`);
+          addWallSegment(ea[0], ea[1], eb[0], eb[1], 0.35, 5.4, 6.6, `Blue Spring Balustrade ${edgeIdx}`);
         }
       } else if (b.id === 1356153775) {
         // Blue Dove Mess & Gym (step_57.png)
-        // Edge 1 ([-313.7,260.9] -> [-296.3,307.4]) faces East toward G4 / street
-        const mustardTrimMat = new THREE.MeshStandardMaterial({
-          color: 0xe6a825,
-          roughness: 0.72,
+        // Warm mustard-ochre & coral-peach 7-bay arched colonnade along front edge 1 (length ≈ 49.65m)
+        const mustardOchreMat = new THREE.MeshStandardMaterial({
+          color: 0xcc8e22,
+          roughness: 0.74,
           metalness: 0.04,
           side: THREE.DoubleSide,
         });
         const coralPeachMat = new THREE.MeshStandardMaterial({
-          color: 0xea9a76,
+          color: 0xe27d5b,
           roughness: 0.74,
           metalness: 0.03,
           side: THREE.DoubleSide,
         });
         const doveGlassMat = new THREE.MeshStandardMaterial({
-          color: 0x264863,
+          color: 0x3b6d8c,
           roughness: 0.16,
-          metalness: 0.68,
+          metalness: 0.65,
           transparent: true,
-          opacity: 0.58,
-          side: THREE.DoubleSide,
-        });
-        const warmDoveGlowMat = new THREE.MeshStandardMaterial({
-          color: 0xfff0cc,
-          emissive: new THREE.Color(0xffc970),
-          emissiveIntensity: 0.4,
-          roughness: 0.6,
+          opacity: 0.76,
           side: THREE.DoubleSide,
         });
         const brushedSteelMat = new THREE.MeshStandardMaterial({
@@ -921,10 +1327,76 @@ function buildRealBuildings(
           roughness: 0.24,
           metalness: 0.88,
         });
+        const bdBalustradeGlassMat = new THREE.MeshStandardMaterial({
+          color: 0xdff2fb,
+          roughness: 0.1,
+          metalness: 0.18,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const addBdBalustrade = (
+          target: THREE.Object3D,
+          ax: number,
+          az: number,
+          bx: number,
+          bz: number,
+          baseY: number,
+          height: number
+        ): void => {
+          const dx = bx - ax;
+          const dz = bz - az;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.2) return;
+          const yaw = -Math.atan2(dz, dx);
+          const mx = (ax + bx) * 0.5;
+          const mz = (az + bz) * 0.5;
 
-        // Open-air Ground Floor Mess (skip edges 0, 1, 2 — open colonnade!) + solid rear peacock mural wall (edge 3)
-        const groundMesh = createExtrudedPolygonMesh(b.polygon, 5.4, m.hostelWarm, roofTerracottaMat, {
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.09), brushedSteelMat);
+          shoe.position.set(mx, baseY + 0.04, mz);
+          shoe.rotation.y = yaw;
+          const glass = new THREE.Mesh(
+            new THREE.BoxGeometry(len - 0.08, height - 0.14, 0.045),
+            bdBalustradeGlassMat
+          );
+          glass.position.set(mx, baseY + 0.08 + (height - 0.14) * 0.5, mz);
+          glass.rotation.y = yaw;
+          const topRail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.06, 0.065, 0.085), brushedSteelMat);
+          topRail.position.set(mx, baseY + height - 0.03, mz);
+          topRail.rotation.y = yaw;
+          target.add(shoe, glass, topRail);
+
+          const postCount = Math.max(2, Math.ceil(len / 2.6) + 1);
+          const postGeo = new THREE.BoxGeometry(0.06, height, 0.06);
+          for (let p = 0; p < postCount; p++) {
+            const t = postCount === 1 ? 0.5 : p / (postCount - 1);
+            const post = new THREE.Mesh(postGeo, brushedSteelMat);
+            post.position.set(ax + dx * t, baseY + height * 0.5, az + dz * t);
+            post.rotation.y = yaw;
+            target.add(post);
+          }
+        };
+        const redBrickMat = new THREE.MeshStandardMaterial({
+          map: createRedBrickTexture(),
+          roughness: 0.84,
+          metalness: 0.02,
+        });
+        const creamLaneMat = new THREE.MeshStandardMaterial({
+          color: 0xe8e0d2,
+          roughness: 0.86,
+          metalness: 0.02,
+        });
+        const lawnShrubMat = new THREE.MeshStandardMaterial({
+          color: 0x3a6f2e,
+          roughness: 0.92,
+        });
+
+        // Open-air Ground Floor Mess (skip edges 0, 1, 2) + solid rear peacock mural wall (edge 3)
+        // skipRoof so the 4-part walkable diamond-tile slab & open stairwell cutout in interiors.ts show cleanly
+        const groundMesh = createExtrudedPolygonMesh(b.polygon, 5.4, mustardOchreMat, roofTerracottaMat, {
           skipWallIndices: new Set([0, 1, 2]),
+          skipRoof: true,
           plinthMat: m.sandstoneDark,
           plinthHeight: 0.25,
           floorCount: 1,
@@ -933,129 +1405,137 @@ function buildRealBuildings(
         });
         parent.add(groundMesh);
 
-        // Single enclosed 1st-floor GYM level (y = 5.4 .. 10.2) + flat roof (NO extra 3rd floor!)
+        // Open-air 1st-floor Fitness Studio & Terrace (baseY = 5.4, height = 4.8m — NO enclosing side/front walls!)
         const upperH = 4.8;
         const gymTopY = 5.4 + upperH;
-        const upperMesh = createExtrudedPolygonMesh(b.polygon, upperH, m.hostelWarm, roofTerracottaMat, {
+        const upperMesh = createExtrudedPolygonMesh(b.polygon, upperH, mustardOchreMat, roofTerracottaMat, {
           baseY: 5.4,
+          skipWallIndices: new Set([0, 1, 2]),
           chajjaMat: m.whitePlaster,
           parapetMat: coralPeachMat,
           floorCount: 1,
-          chajjaOverhang: 0.72,
+          chajjaOverhang: 0.65,
           castShadow: true,
           receiveShadow: true,
         });
         parent.add(upperMesh);
 
         for (const rp of roofPts.slice(0, 2)) {
-          buildChhatri(parent, rp[0], gymTopY, rp[1], 0.86);
+          buildChhatri(parent, rp[0], gymTopY, rp[1], 0.84);
         }
 
-        // Front edge 1 frame facing East toward G4 / street
+        // Front edge 1 frame facing East toward G4 / street (length ≈ 49.65m)
         const v1 = b.polygon[1];
         const v2 = b.polygon[2];
         const frame = buildOrientedFrame(v1, v2, 0, 1, [0.937, -0.35]);
         const halfLen = frame.length * 0.5;
-        const doorHalf = 3.1; // 6.2m wide clear open entrance
 
         const front = new THREE.Group();
         front.name = 'BlueDoveMessFront';
         front.position.set(frame.originX, 0, frame.originZ);
         front.rotation.y = frame.yaw;
 
-        // Open-air front colonnade pillars — NO solid wing walls so diners see straight into Blue Dove!
-        for (const px of [-halfLen + 0.6, -14.2, -doorHalf, doorHalf, 14.2, halfLen - 0.6]) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 5.4, 14), coralPeachMat);
-          col.position.set(px, 2.7, 0);
-          front.add(col);
-          const colTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.34, 14), mustardTrimMat);
-          colTrim.position.set(px, 0.17, 0);
-          front.add(colTrim);
+        // 7 rhythmic wide open arch bays (8 rectangular mustard-ochre piers + coral-peach arch spandrels!)
+        const archBays = 7;
+        const pierW = 1.05;
+        const pierD = 0.85;
+        const spanStep = (frame.length - pierW) / archBays;
+        const clearBayW = spanStep - pierW;
+
+        for (let i = 0; i <= archBays; i++) {
+          const px = -halfLen + pierW * 0.5 + i * spanStep;
+          const pierBase = new THREE.Mesh(new THREE.BoxGeometry(pierW + 0.14, 0.36, pierD + 0.14), m.sandstoneDark);
+          pierBase.position.set(px, 0.18, 0.04);
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(pierW, 10.2, pierD), mustardOchreMat);
+          pier.position.set(px, 5.1, 0.04);
+          pier.castShadow = true;
+          pier.receiveShadow = true;
+          const pierCap = new THREE.Mesh(new THREE.BoxGeometry(pierW + 0.18, 0.18, pierD + 0.18), m.whitePlaster);
+          pierCap.position.set(px, 3.82, 0.04);
+          const pierUpperCap = pierCap.clone();
+          pierUpperCap.position.y = 8.92;
+          front.add(pierBase, pier, pierCap, pierUpperCap);
+
+          const [pwx, pwz] = frame.toWorld(px, 0.04);
+          addBoxCollider(pwx, 5.1, pwz, pierW, 10.2, pierD, 'Blue Dove Colonnade Pier');
+
+          if (i < archBays) {
+            const bayCX = px + spanStep * 0.5;
+            // Ground-floor coral-peach curved arch spandrel header (y = 3.85..5.4m, wide airy opening!)
+            const archHeader = createArchSpandrelMesh(
+              clearBayW + 0.08,
+              3.85,
+              4.92,
+              5.4,
+              0.72,
+              coralPeachMat,
+              m.whitePlaster
+            );
+            archHeader.position.set(bayCX, 0, 0.04);
+            front.add(archHeader);
+
+            // Open-air 1st-floor matching coral-peach curved arch spandrel (y = 8.95..10.2m)
+            const upperArchHeader = createArchSpandrelMesh(
+              clearBayW + 0.08,
+              8.95,
+              9.82,
+              10.2,
+              0.72,
+              coralPeachMat,
+              m.whitePlaster
+            );
+            upperArchHeader.position.set(bayCX, 0, 0.04);
+            front.add(upperArchHeader);
+
+            // Waist-high brushed-steel & clear-glass open-air balustrade across each upper front bay (y = 5.4..6.5)
+            addBdBalustrade(front, px + pierW * 0.5, 0.04, px + spanStep - pierW * 0.5, 0.04, 5.4, 1.1);
+          }
         }
 
-        // Open doorway transom header + wide-open glass double doors
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.16, 1.55, 0.42), mustardTrimMat);
-        lintel.position.set(0, 4.625, 0);
-        front.add(lintel);
-        const headTrim = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.3, 0.22, 0.56), coralPeachMat);
-        headTrim.position.set(0, 3.86, 0.06);
-        front.add(headTrim);
+        // Horizontal belt fascia & crisp white roof cornice across front
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.2, 0.48, 0.96), mustardOchreMat);
+        belt.position.set(0, 5.5, 0.12);
+        const roofCornice = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.65, 0.24, 1.24), m.whitePlaster);
+        roofCornice.position.set(0, 10.28, 0.24);
+        const topParapet = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.18, 0.62, 0.54), coralPeachMat);
+        topParapet.position.set(0, 10.68, 0.06);
+        front.add(belt, roofCornice, topParapet);
 
-        for (const side of [-1, 1] as const) {
-          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.86, 0.52), m.whitePlaster);
-          jamb.position.set(side * doorHalf, 1.93, 0.02);
-          front.add(jamb);
-
-          const leafPivot = new THREE.Group();
-          leafPivot.position.set(side * (doorHalf - 0.1), 0, 0.16);
-          leafPivot.rotation.y = side * -1.42;
-          const doorW = 1.55;
-          const dir = -side;
-          const dGlass = new THREE.Mesh(new THREE.BoxGeometry(doorW, 3.55, 0.08), doveGlassMat);
-          dGlass.position.set(dir * doorW * 0.5, 1.82, 0);
-          const dTop = new THREE.Mesh(new THREE.BoxGeometry(doorW, 0.14, 0.12), m.whitePlaster);
-          dTop.position.set(dir * doorW * 0.5, 3.56, 0);
-          const dBot = dTop.clone();
-          dBot.position.y = 0.1;
-          const dEdge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.55, 0.12), m.whitePlaster);
-          dEdge.position.set(dir * doorW, 1.82, 0);
-          leafPivot.add(dGlass, dTop, dBot, dEdge);
-          front.add(leafPivot);
-        }
-
-        // Overhanging coral-peach & white canopy + marquee signboard
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.32, 3.4), coralPeachMat);
-        canopy.position.set(0, 3.98, 1.75);
-        canopy.castShadow = true;
-        canopy.receiveShadow = true;
-        const canopyLip = new THREE.Mesh(new THREE.BoxGeometry(11.16, 0.14, 3.56), m.whitePlaster);
-        canopyLip.position.set(0, 3.82, 1.75);
-        front.add(canopy, canopyLip);
-
-        for (const cx of [-4.4, 4.4]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.84, 10), m.whitePlaster);
-          post.position.set(cx, 1.92, 3.1);
-          front.add(post);
-        }
-
-        const marqueeBack = new THREE.Mesh(new THREE.BoxGeometry(10.6, 1.78, 0.22), m.darkMetal);
-        marqueeBack.position.set(0, 5.0, 3.42);
-        const marquee = makeSignMesh('BLUE DOVE MESS & GYM', 'PEACOCK HALL • DINING • FITNESS', 10.2, 1.6, {
+        // Sleek integrated "BLUE DOVE MESS & GYM" fascia sign proud of mustard belt (front face z = 0.60!)
+        const fasciaBack = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.02, 0.1), m.darkMetal);
+        fasciaBack.position.set(0, 5.55, 0.66);
+        const fasciaSign = makeSignMesh('BLUE DOVE MESS & GYM', 'PEACOCK HALL • DINING • FITNESS', 10.6, 0.88, {
           bg: '#1d4ed8',
           fg: '#fef3c7',
-          accent: '#facc15',
+          accent: '#f4c430',
           emissiveIntensity: 0.94,
           doubleSide: false,
         });
-        marquee.position.set(0, 5.0, 3.55);
-        front.add(marqueeBack, marquee);
+        fasciaSign.position.set(0, 5.55, 0.72);
+        front.add(fasciaBack, fasciaSign);
 
-        // Upper-floor mustard-yellow & coral-peach facade trims + white window frames
-        const trim1 = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.28, 0.36, 0.62), coralPeachMat);
-        trim1.position.set(0, 5.48, 0.18);
-        const trim2 = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 0.28, 0.36, 0.62), coralPeachMat);
-        trim2.position.set(0, 9.05, 0.18);
-        front.add(trim1, trim2);
-        addUpperGymOrHostelWindows(front, frame.length, 5.65, 3.3, m.whitePlaster, doveGlassMat, m.whitePlaster);
-        addUpperGymOrHostelWindows(front, frame.length, 9.2, 3.2, m.whitePlaster, doveGlassMat, m.whitePlaster);
-
-        const roofSign = makeSignMesh('BLUE DOVE MESS & GYM', 'GOOD HOST SPACES • DINING HALL', 14.8, 3.0, {
+        const roofSign = makeSignMesh('BLUE DOVE MESS & GYM', 'GOOD HOST SPACES • DINING HALL', 14.4, 2.7, {
           bg: '#1d4ed8',
           fg: '#fef3c7',
-          accent: '#facc15',
-          emissiveIntensity: 0.92,
+          accent: '#f4c430',
+          emissiveIntensity: 0.9,
           doubleSide: true,
         });
-        roofSign.position.set(0, b.height + 2.55, -1.2);
+        roofSign.position.set(0, gymTopY + 2.15, -1.2);
         front.add(roofSign);
 
-        // Brushed stainless-steel accessible ramp & entry steps (y = 0 -> 0.25m, step_57.png!)
+        // Clean cream-concrete approach lane along front (unobstructed!)
+        const creamLane = new THREE.Mesh(new THREE.BoxGeometry(frame.length + 2.0, 0.04, 6.4), creamLaneMat);
+        creamLane.position.set(0, 0.02, 3.3);
+        creamLane.receiveShadow = true;
+        front.add(creamLane);
+
+        // Wide low granite entry steps + sleek brushed stainless-steel double-rail accessible ramp (100% unobstructed!)
         const landing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.25, 2.0), m.concrete);
         landing.position.set(0, 0.125, 1.0);
         landing.receiveShadow = true;
         front.add(landing);
 
-        // Two wide low granite entry steps centered at door (x ∈ [-2.7, +4.4], y = 0 -> 0.25)
         const step1 = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.125, 0.9), m.graniteDark);
         step1.position.set(1.0, 0.0625, 2.45);
         step1.receiveShadow = true;
@@ -1064,7 +1544,6 @@ function buildRealBuildings(
         step2.receiveShadow = true;
         front.add(step1, step2);
 
-        // Sloped accessible ramp on left side rising cleanly y = 0 -> 0.25m (z = 2.0 -> 5.6)
         const rampLen = 3.6;
         const rampW = 2.1;
         const rampX = -3.65;
@@ -1079,12 +1558,10 @@ function buildRealBuildings(
         rampSlab.receiveShadow = true;
         front.add(rampSlab);
 
-        // Brushed stainless-steel handrails on BOTH sides of the accessible ramp
         for (const rxOff of [-rampW * 0.5 + 0.06, rampW * 0.5 - 0.06]) {
           const rx = rampX + rxOff;
-          const postCount = 4;
-          for (let p = 0; p < postCount; p++) {
-            const t = p / (postCount - 1);
+          for (let p = 0; p < 4; p++) {
+            const t = p / 3;
             const pz = 2.0 + t * rampLen;
             const pyBase = (1 - t) * 0.25;
             const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.94, 8), brushedSteelMat);
@@ -1100,7 +1577,6 @@ function buildRealBuildings(
             front.add(rail);
           }
         }
-        // Center stainless-steel handrail along wide steps
         const stepRail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 1.3), brushedSteelMat);
         stepRail.position.set(4.32, 0.96, 2.25);
         stepRail.rotation.x = 0.2;
@@ -1110,27 +1586,126 @@ function buildRealBuildings(
         stepPostBot.position.set(4.32, 0.44, 2.8);
         front.add(stepRail, stepPostTop, stepPostBot);
 
-        // 2 vintage black curved street lamp posts flanking entrance apron
-        addVintageLampPost(front, -6.2, 3.6, m.darkMetal, m.lampBulb, 0);
-        addVintageLampPost(front, 6.2, 3.6, m.darkMetal, m.lampBulb, 0);
+        // Manicured green lawn strips + leafy shrubs bordering the entry steps & ramp (step_57.png!)
+        for (const [lx0, lx1] of [
+          [-16.2, -5.8],
+          [5.8, 16.2],
+        ] as [number, number][]) {
+          const lLen = lx1 - lx0;
+          const lMid = (lx0 + lx1) * 0.5;
+          const lawn = new THREE.Mesh(new THREE.BoxGeometry(lLen, 0.1, 1.9), m.grass);
+          lawn.position.set(lMid, 0.05, 1.85);
+          lawn.receiveShadow = true;
+          const edge = new THREE.Mesh(new THREE.BoxGeometry(lLen + 0.12, 0.14, 0.12), m.concrete);
+          edge.position.set(lMid, 0.07, 2.82);
+          front.add(lawn, edge);
+          for (const sx of [lx0 + 1.8, lMid, lx1 - 1.8]) {
+            const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.56, 1), lawnShrubMat);
+            shrub.scale.set(1.25, 0.78, 1.0);
+            shrub.position.set(sx, 0.46, 1.85);
+            front.add(shrub);
+          }
+        }
+
+        // 4 ornate black Victorian curved-arm street lamp posts along the lane
+        for (const lx of [-18, -6, 6, 18]) {
+          addVintageLampPost(front, lx, 4.2, m.darkMetal, m.lampBulb, 0);
+        }
 
         parent.add(front);
 
-        // Corner masonry support piers holding up the 1st-floor Gym slab cleanly on the open-air ground floor
-        for (const pt of b.polygon) {
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.4, 0.95), m.hostelWarm);
-          pier.position.set(pt[0], 2.7, pt[1]);
-          parent.add(pier);
-          addBoxCollider(pt[0], 2.7, pt[1], 1.0, 5.4, 1.0, 'Blue Dove Corner Pier');
+        // Red-brick-and-white security guard kiosk with flat black canopy (step_57.png left side!)
+        // Check dynamically against G4 Block & BlueDove polygons so it sits 100% clear
+        const g4Block = REAL_BUILDINGS.find((item) => item.name === 'G4 Block');
+        const kioskCandidates: [number, number][] = [
+          [24.0, 10.5],
+          [25.0, 11.5],
+          [-25.0, 7.5],
+        ];
+        const chosenKiosk = kioskCandidates.find(([klx, klz]) => {
+          const [wx, wz] = frame.toWorld(klx, klz);
+          if (pointInPolygon(wx, wz, b.polygon)) return false;
+          if (g4Block && pointInPolygon(wx, wz, g4Block.polygon)) return false;
+          return true;
+        });
+        if (chosenKiosk) {
+          const [kx, kz] = frame.toWorld(chosenKiosk[0], chosenKiosk[1]);
+          const kiosk = new THREE.Group();
+          kiosk.name = 'BlueDoveSecurityKiosk';
+          kiosk.position.set(kx, 0, kz);
+          kiosk.rotation.y = frame.yaw;
+
+          const kBase = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.2, 2.35), m.concrete);
+          kBase.position.y = 0.1;
+          const kBrick = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.08, 2.1), redBrickMat);
+          kBrick.position.y = 0.74;
+          kBrick.castShadow = true;
+          kBrick.receiveShadow = true;
+          const kGlass = new THREE.Mesh(new THREE.BoxGeometry(2.22, 1.15, 1.92), doveGlassMat);
+          kGlass.position.y = 1.85;
+          for (const ox of [-1.1, 1.1]) {
+            for (const oz of [-0.95, 0.95]) {
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.48, 0.24), m.whitePlaster);
+              post.position.set(ox, 1.85, oz);
+              kiosk.add(post);
+            }
+          }
+          const kHeader = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.28, 2.24), m.whitePlaster);
+          kHeader.position.y = 2.52;
+          const kCanopy = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.16, 2.95), m.darkMetal);
+          kCanopy.position.y = 2.72;
+          kCanopy.castShadow = true;
+          const kSign = makeSignMesh('SECURITY', 'GHS GUARD POST', 1.85, 0.36, {
+            bg: '#0f172a',
+            fg: '#f8fafc',
+            accent: '#f4c430',
+            emissiveIntensity: 0.72,
+            doubleSide: true,
+          });
+          kSign.position.set(0, 2.52, 1.16);
+          kiosk.add(kBase, kBrick, kGlass, kHeader, kCanopy, kSign);
+          parent.add(kiosk);
+
+          addBoxCollider(kx, 1.35, kz, 2.6, 2.7, 2.4, 'Blue Dove Security Kiosk');
         }
-        // Solid ground-to-roof collider ONLY on rear mural wall (edge 3); 1st-floor gym edges stay solid above y=5.4
+
+        // Full-height rear corner masonry support piers (0..10.2) on edges 3/0 & 2/3
+        for (const pt of [b.polygon[0], b.polygon[3]]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 10.2, 0.95), mustardOchreMat);
+          pier.position.set(pt[0], 5.1, pt[1]);
+          pier.castShadow = true;
+          pier.receiveShadow = true;
+          parent.add(pier);
+          addBoxCollider(pt[0], 5.1, pt[1], 1.0, 10.2, 1.0, 'Blue Dove Corner Pier');
+        }
+        // Open-air upper North & South edge beams + waist-high brushed-steel & clear-glass balustrades (y = 5.4..6.5)
+        for (const edgeIdx of [0, 2]) {
+          const ea = b.polygon[edgeIdx];
+          const eb = b.polygon[(edgeIdx + 1) % b.polygon.length];
+          const eLen = Math.hypot(eb[0] - ea[0], eb[1] - ea[1]);
+          const eYaw = -Math.atan2(eb[1] - ea[1], eb[0] - ea[0]);
+          const emx = (ea[0] + eb[0]) * 0.5;
+          const emz = (ea[1] + eb[1]) * 0.5;
+          const sideBelt = new THREE.Mesh(new THREE.BoxGeometry(eLen, 0.44, 0.46), mustardOchreMat);
+          sideBelt.position.set(emx, 5.3, emz);
+          sideBelt.rotation.y = eYaw;
+          const sideCornice = new THREE.Mesh(new THREE.BoxGeometry(eLen + 0.14, 0.24, 0.72), m.whitePlaster);
+          sideCornice.position.set(emx, 10.28, emz);
+          sideCornice.rotation.y = eYaw;
+          const sideParapet = new THREE.Mesh(new THREE.BoxGeometry(eLen + 0.08, 0.62, 0.42), coralPeachMat);
+          sideParapet.position.set(emx, 10.68, emz);
+          sideParapet.rotation.y = eYaw;
+          parent.add(sideBelt, sideCornice, sideParapet);
+          addBdBalustrade(parent, ea[0], ea[1], eb[0], eb[1], 5.4, 1.1);
+        }
+        // Solid ground-to-roof collider ONLY on rear mural wall (edge 3); waist-high balustrade colliders (5.4..6.6) on open edges 0, 1, 2
         const bdRearA = b.polygon[3];
         const bdRearB = b.polygon[0];
         addWallSegment(bdRearA[0], bdRearA[1], bdRearB[0], bdRearB[1], 0.35, 0, 10.7, 'Blue Dove Rear Wall');
         for (const edgeIdx of [0, 1, 2]) {
           const ea = b.polygon[edgeIdx];
           const eb = b.polygon[(edgeIdx + 1) % b.polygon.length];
-          addWallSegment(ea[0], ea[1], eb[0], eb[1], 0.35, 5.4, 10.7, `Blue Dove Gym Wall ${edgeIdx}`);
+          addWallSegment(ea[0], ea[1], eb[0], eb[1], 0.35, 5.4, 6.6, `Blue Dove Balustrade ${edgeIdx}`);
         }
       } else {
         const mesh = createExtrudedPolygonMesh(b.polygon, b.height, m.hostelWarm, roofTerracottaMat, {
@@ -1602,6 +2177,7 @@ interface FlushShopBay {
   signFg: string;
   signAccent: string;
   atm?: boolean;
+  laundromat?: boolean;
   customSignTex?: () => THREE.CanvasTexture;
   pizzaBlade?: boolean;
 }
@@ -1816,10 +2392,11 @@ function addLowGardenRailingSpan(
 }
 
 /**
- * Flush white-painted ground-floor colonnade arcade attached DIRECTLY onto a real OSM GHS hostel wall:
- * - White columns + white parapet fascia with real decorative square punch-outs
- * - Recessed crimson-red inner shop wall (m.crimsonWall) proud of the 0.25m building plinth
- * - Glass storefront door panes, mullions, interior warm glow & crisp shop signage
+ * Flush terracotta-red arched ground-floor colonnade arcade attached DIRECTLY onto real OSM GHS hostel walls:
+ * - Warm terracotta-red textured piers & recessed storefront walls (#b84a32, matching step_171 & step_180)
+ * - Crisp white-trimmed arched lintel tops bridging every column bay
+ * - White parapet fascia with decorative square punch-outs & warm recessed soffit downlights
+ * - Optional automated SpaceBasic laundromat with 8 front-loading washers & interactable drop-off
  * - Optional stone dining plaza, yellow molded chairs, black-and-white curb & low black-and-gold lawn railing
  */
 function buildFlushColonnadeArcade(
@@ -1828,9 +2405,18 @@ function buildFlushColonnadeArcade(
   sharedMats: {
     yellowChair: THREE.Material;
     warmShopGlow: THREE.Material;
+    laundryGlow: THREE.Material;
+    laundryGlass: THREE.Material;
+    terracottaWall: THREE.Material;
     atmBlue: THREE.Material;
     chrome: THREE.Material;
-  }
+    washerBody: THREE.Material;
+    washerDrum: THREE.Material;
+    ledBlue: THREE.Material;
+    basketBlue: THREE.Material;
+    basketOrange: THREE.Material;
+  },
+  interactables: InteractableItem[]
 ): void {
   const b = REAL_BUILDINGS.find((item) => item.name === cfg.buildingName);
   if (!b || b.polygon.length < 3) return;
@@ -1861,15 +2447,15 @@ function buildFlushColonnadeArcade(
   arcadeCurb.receiveShadow = true;
   g.add(arcadeCurb);
 
-  // Recessed crimson-red inner shop wall (z = 0.32, strictly proud of the 0.25m OSM plinth!)
-  const crimsonWall = new THREE.Mesh(new THREE.BoxGeometry(len, 3.68, 0.2), m.crimsonWall);
-  crimsonWall.position.set(0, 2.0, 0.32);
-  crimsonWall.receiveShadow = true;
-  g.add(crimsonWall);
+  // Recessed warm terracotta-red inner shop wall (z = 0.32, strictly proud of the 0.25m OSM plinth!)
+  const innerWall = new THREE.Mesh(new THREE.BoxGeometry(len, 3.68, 0.2), sharedMats.terracottaWall);
+  innerWall.position.set(0, 2.0, 0.32);
+  innerWall.receiveShadow = true;
+  g.add(innerWall);
 
-  // White return end walls sealing both ends of the arcade tightly into the building facade
+  // Terracotta-red return end walls sealing both ends of the arcade tightly into the building facade
   for (const side of [-1, 1] as const) {
-    const endWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.88, depth + 0.52), m.whitePlaster);
+    const endWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.88, depth + 0.52), sharedMats.terracottaWall);
     endWall.position.set(side * (halfLen - 0.14), 1.94, depth * 0.5 + 0.02);
     endWall.receiveShadow = true;
     g.add(endWall);
@@ -1887,7 +2473,7 @@ function buildFlushColonnadeArcade(
   lowerBand.position.set(0, 4.1, fasciaZ);
   const upperBand = new THREE.Mesh(new THREE.BoxGeometry(len + 0.48, 0.26, 0.44), m.whitePlaster);
   upperBand.position.set(0, 5.02, fasciaZ + 0.04);
-  const backScreen = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.72, 0.1), m.crimsonWall);
+  const backScreen = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.72, 0.1), sharedMats.terracottaWall);
   backScreen.position.set(0, 4.56, fasciaZ - 0.32);
   g.add(lowerBand, upperBand, backScreen);
 
@@ -1902,33 +2488,48 @@ function buildFlushColonnadeArcade(
     g.add(mullion);
   }
 
-  // White-painted colonnade columns (square base + smooth cylindrical shaft + square capital)
-  const colSpacing = 3.6;
+  // Warm terracotta-red textured piers + crisp white-trimmed arched lintel tops!
+  const colSpacing = 3.8;
   const colCount = Math.max(3, Math.round(len / colSpacing));
-  const colBaseGeo = new THREE.BoxGeometry(0.46, 0.28, 0.46);
-  const colShaftGeo = new THREE.CylinderGeometry(0.16, 0.18, 3.06, 10);
-  const colCapGeo = new THREE.BoxGeometry(0.44, 0.2, 0.44);
+  const baySpan = len / colCount;
+  const pierW = 0.48;
+  const colBaseGeo = new THREE.BoxGeometry(0.58, 0.28, 0.56);
+  const colPierGeo = new THREE.BoxGeometry(pierW, 3.22, 0.46);
+  const colCapGeo = new THREE.BoxGeometry(0.58, 0.14, 0.56);
   const lightDiscGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.05, 8);
 
   for (let i = 0; i <= colCount; i++) {
-    const lx = -halfLen + (i / colCount) * len;
-    const cBase = new THREE.Mesh(colBaseGeo, m.whitePlaster);
+    const lx = -halfLen + i * baySpan;
+    const cBase = new THREE.Mesh(colBaseGeo, m.sandstoneDark);
     cBase.position.set(lx, 0.3, depth + 0.14);
-    const cShaft = new THREE.Mesh(colShaftGeo, m.whitePlaster);
-    cShaft.position.set(lx, 1.96, depth + 0.14);
+    const cPier = new THREE.Mesh(colPierGeo, sharedMats.terracottaWall);
+    cPier.position.set(lx, 2.05, depth + 0.14);
     const cCap = new THREE.Mesh(colCapGeo, m.whitePlaster);
-    cCap.position.set(lx, 3.58, depth + 0.14);
-    g.add(cBase, cShaft, cCap);
+    cCap.position.set(lx, 2.94, depth + 0.14);
+    g.add(cBase, cPier, cCap);
 
-    // Small column-only collider (keeps the covered colonnade arcade fully walkable!)
+    // Small pier-only collider (keeps the covered colonnade arcade fully walkable!)
     if (i > 0 && i < colCount) {
       const [cwx, cwz] = frame.toWorld(lx, depth + 0.14);
-      addWallSegment(cwx - 0.02, cwz, cwx + 0.02, cwz, 0.22, 0, 3.7, `${cfg.buildingName} Col`);
+      addWallSegment(cwx - 0.02, cwz, cwx + 0.02, cwz, 0.25, 0, 3.7, `${cfg.buildingName} Col`);
     }
 
-    // Recessed warm soffit downlight between column bays
     if (i < colCount) {
-      const lxMid = lx + len / (colCount * 2);
+      const lxMid = lx + baySpan * 0.5;
+      // Crisp white-trimmed arched/corbelled lintel spandrel bridging adjacent terracotta piers
+      const arch = createArchSpandrelMesh(
+        baySpan - pierW + 0.06,
+        2.96,
+        3.54,
+        3.68,
+        0.42,
+        sharedMats.terracottaWall,
+        m.whitePlaster
+      );
+      arch.position.set(lxMid, 0, depth + 0.14);
+      g.add(arch);
+
+      // Recessed warm soffit downlight between column bays
       const disc = new THREE.Mesh(lightDiscGeo, m.fluorescent);
       disc.position.set(lxMid, 3.66, depth * 0.55);
       g.add(disc);
@@ -1947,8 +2548,7 @@ function buildFlushColonnadeArcade(
     g.add(trim);
 
     // Crisp signboard mounted proudly across the center of the punched-out white fascia
-    // (Leaves white square punch-outs clearly visible flanking left & right of every sign!)
-    const signW = Math.min(bayW * 0.62, 7.6);
+    const signW = Math.min(bayW * 0.72, 7.6);
     const signBacking = new THREE.Mesh(new THREE.BoxGeometry(signW + 0.2, 1.06, 0.14), m.darkMetal);
     signBacking.position.set(bayCX, 4.56, fasciaZ + 0.22);
     g.add(signBacking);
@@ -2014,32 +2614,96 @@ function buildFlushColonnadeArcade(
       g.add(bladeGroup);
     }
 
-    // Recessed glass storefront + warm interior glow + dark-metal mullions + double door handles
-    const glassW = Math.min(bayW - 2.4, 8.2);
+    // Recessed glass storefront + warm/laundry interior glow + dark-metal mullions + double door handles
+    const glassW = Math.min(bayW - 1.8, 8.2);
     const glowBack = new THREE.Mesh(
       new THREE.PlaneGeometry(glassW - 0.18, 2.38),
-      sharedMats.warmShopGlow
+      shop.laundromat ? sharedMats.laundryGlow : sharedMats.warmShopGlow
     );
     glowBack.position.set(bayCX, 1.46, 0.44);
-    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(glassW, 2.46, 0.08), m.glassFacade);
-    glassPane.position.set(bayCX, 1.46, 0.48);
+    const glassPane = new THREE.Mesh(
+      new THREE.BoxGeometry(glassW, 2.46, 0.08),
+      shop.laundromat ? sharedMats.laundryGlass : m.glassFacade
+    );
+    glassPane.position.set(bayCX, 1.46, shop.laundromat ? 1.12 : 0.48);
     g.add(glowBack, glassPane);
 
+    // Automated SpaceBasic Laundromat: 8 stainless-steel front-loading washers (4×2 stack) + 2 colorful laundry baskets!
+    if (shop.laundromat) {
+      const cols = 4;
+      const rows = 2;
+      const mW = 0.72;
+      const mH = 0.84;
+      const mD = 0.44;
+      const spacingX = Math.min(1.05, (glassW - 1.4) / cols);
+      const startX = bayCX - ((cols - 1) * spacingX) * 0.5;
+
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const mx = startX + col * spacingX;
+          const my = 0.62 + r * 0.92;
+          const mz = 0.68;
+
+          const cabinet = new THREE.Mesh(new THREE.BoxGeometry(mW, mH, mD), sharedMats.washerBody);
+          cabinet.position.set(mx, my, mz);
+          const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 18), sharedMats.chrome);
+          bezel.position.set(mx, my - 0.04, mz + mD * 0.5 + 0.015);
+          const drum = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), sharedMats.washerDrum);
+          drum.position.set(mx, my - 0.04, mz + mD * 0.5 + 0.012);
+          const led = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), sharedMats.ledBlue);
+          led.position.set(mx + 0.22, my + 0.3, mz + mD * 0.5 + 0.018);
+          const soap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.03), sharedMats.chrome);
+          soap.position.set(mx - 0.18, my + 0.3, mz + mD * 0.5 + 0.015);
+          g.add(cabinet, bezel, drum, led, soap);
+        }
+      }
+
+      // 2 colorful laundry baskets sitting right in front of the sunlit laundromat window
+      for (const [bxOff, bMat] of [
+        [-glassW * 0.34, sharedMats.basketBlue],
+        [glassW * 0.34, sharedMats.basketOrange],
+      ] as [number, THREE.Material][]) {
+        const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.42, 12), bMat);
+        basket.position.set(bayCX + bxOff, 0.37, 1.48);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.028, 6, 14), bMat);
+        rim.rotation.x = Math.PI * 0.5;
+        rim.position.set(bayCX + bxOff, 0.58, 1.48);
+        g.add(basket, rim);
+      }
+
+      const [iwx, iwz] = frame.toWorld(bayCX, depth + 1.15);
+      interactables.push({
+        id: 'ghs-laundromat',
+        label: 'Drop Laundry Bag (SpaceBasic)',
+        position: { x: iwx, y: 1.4, z: iwz },
+        radius: 4.5,
+        onInteract: (ctx) => {
+          ctx.playChime(true);
+          ctx.showToast(
+            'GHS LAUNDROMAT',
+            'Laundry Bag Checked In',
+            'SpaceBasic token confirmed! Automated wash & fold pickup is ready in 24 hrs at B4 Laundromat.'
+          );
+        },
+      });
+    }
+
     // Framing mullions + transom bar + twin chrome door handles
+    const mullionZ = shop.laundromat ? 1.14 : 0.5;
     const frameTop = new THREE.Mesh(new THREE.BoxGeometry(glassW + 0.18, 0.12, 0.14), m.darkMetal);
-    frameTop.position.set(bayCX, 2.72, 0.5);
+    frameTop.position.set(bayCX, 2.72, mullionZ);
     const transom = new THREE.Mesh(new THREE.BoxGeometry(glassW, 0.08, 0.12), m.darkMetal);
-    transom.position.set(bayCX, 2.18, 0.5);
+    transom.position.set(bayCX, 2.18, mullionZ);
     g.add(frameTop, transom);
 
     for (const mx of [-glassW * 0.5, -1.0, 1.0, glassW * 0.5]) {
       const mul = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.52, 0.14), m.darkMetal);
-      mul.position.set(bayCX + mx, 1.46, 0.5);
+      mul.position.set(bayCX + mx, 1.46, mullionZ);
       g.add(mul);
     }
     for (const hx of [-0.14, 0.14]) {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.46, 6), sharedMats.chrome);
-      handle.position.set(bayCX + hx, 1.24, 0.57);
+      handle.position.set(bayCX + hx, 1.24, mullionZ + 0.07);
       g.add(handle);
     }
 
@@ -2054,7 +2718,7 @@ function buildFlushColonnadeArcade(
       g.add(booth, screen, tray);
     }
 
-    // Divider pilaster between adjacent shops sharing one continuous white colonnade
+    // Divider pilaster between adjacent shops sharing one continuous terracotta-red colonnade
     if (idx > 0) {
       const divX = -halfLen + idx * bayW;
       const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.68, 0.28), m.whitePlaster);
@@ -2130,7 +2794,10 @@ function buildFlushColonnadeArcade(
   parent.add(g);
 }
 
-function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
+function buildGhsCentralStreetAndBaba(
+  parent: THREE.Group,
+  interactables: InteractableItem[]
+): void {
   const m = getMaterials();
   const street = new THREE.Group();
 
@@ -2146,6 +2813,25 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
       emissiveIntensity: 0.36,
       roughness: 0.6,
     }),
+    laundryGlow: new THREE.MeshStandardMaterial({
+      color: 0xf0f9ff,
+      emissive: new THREE.Color(0xbae6fd),
+      emissiveIntensity: 0.52,
+      roughness: 0.4,
+    }),
+    laundryGlass: new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      roughness: 0.12,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.26,
+    }),
+    terracottaWall: new THREE.MeshStandardMaterial({
+      map: createTerracottaArcadeTexture(),
+      roughness: 0.78,
+      metalness: 0.03,
+      side: THREE.DoubleSide,
+    }),
     atmBlue: new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: new THREE.Color(0x0ea5e9),
@@ -2156,10 +2842,32 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
       roughness: 0.18,
       metalness: 0.88,
     }),
+    washerBody: new THREE.MeshStandardMaterial({
+      color: 0xe5e7eb,
+      roughness: 0.28,
+      metalness: 0.68,
+    }),
+    washerDrum: new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.16,
+      metalness: 0.75,
+    }),
+    ledBlue: new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: new THREE.Color(0x0ea5e9),
+      emissiveIntensity: 2.0,
+    }),
+    basketBlue: new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      roughness: 0.48,
+    }),
+    basketOrange: new THREE.MeshStandardMaterial({
+      color: 0xea580c,
+      roughness: 0.48,
+    }),
   };
 
-  // FLUSH ground-floor white-painted colonnade shop arcades directly on the real GHS blocks lining Central Street!
-  // (Zero floating standalone kiosk boxes — matches step_210_shot_1, step_168_shot_2/3, step_210_shot_2!)
+  // Authentic 2025/2026 GHS terracotta-red arched colonnade arcades + automated SpaceBasic Laundromat
   const flushArcades: FlushColonnadeConfig[] = [
     // B1 Block — South road-facing entry facade right inside GHS Main Gate
     {
@@ -2180,6 +2888,14 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
           customSignTex: createPizzaBakersSignTexture,
           pizzaBlade: true,
         },
+        {
+          name: 'DIALOG CAFE',
+          subtitle: 'HAND-TOSSED PIZZA • PASTA • COFFEE',
+          accentColor: 0x16a34a,
+          signBg: '#14532d',
+          signFg: '#fefce8',
+          signAccent: '#facc15',
+        },
       ],
       includeDiningPlaza: true,
       plazaDepth: 5.4,
@@ -2187,7 +2903,7 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
       includeLawnStrip: true,
       lawnDepth: 3.8,
     },
-    // B3 Block — North side wide Central Street facade: Burger Farm + Degree Cafe
+    // B3 Block — North side wide Central Street facade
     {
       buildingName: 'B3 Block',
       edgeIndex: 1,
@@ -2205,8 +2921,16 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
           signAccent: '#eab308',
         },
         {
-          name: 'DEGREE CAFE',
-          subtitle: 'COFFEE • PASTA • HANGOUT',
+          name: 'CHATKARA',
+          subtitle: 'SOYA CHAAP • MOMOS • PARANTHAS',
+          accentColor: 0xea580c,
+          signBg: '#7c2d12',
+          signFg: '#ffedd5',
+          signAccent: '#facc15',
+        },
+        {
+          name: 'DEV SWEETS & BAKERS',
+          subtitle: 'SHAKES • SANDWICHES • LAVA CAKE',
           accentColor: 0xfacc15,
           signBg: '#7f1d1d',
           signFg: '#fef3c7',
@@ -2219,7 +2943,39 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
       includeLawnStrip: true,
       lawnDepth: 5.2,
     },
-    // G2 Block — South side directly across Central Street from B3: Rim Zim + Belgian Waffle Co.
+    // B4 Block — Modest depth plaza strictly clear of TEDx Chowk (edge 0 faces SE toward street & Chowk)
+    {
+      buildingName: 'B4 Block',
+      edgeIndex: 0,
+      tStart: 0.04,
+      tEnd: 0.96,
+      outHint: [0.37, 0.93],
+      depth: 3.0,
+      shops: [
+        {
+          name: 'SIX SEASONS CAFE',
+          subtitle: 'COFFEE • BOWLS • MAGGI',
+          accentColor: 0xd97706,
+          signBg: '#451a03',
+          signFg: '#fef3c7',
+          signAccent: '#fbbf24',
+        },
+        {
+          name: 'GHS LAUNDROMAT',
+          subtitle: 'SPACEBASIC • AUTOMATED WASHERS',
+          accentColor: 0x0ea5e9,
+          signBg: '#0c4a6e',
+          signFg: '#f0f9ff',
+          signAccent: '#38bdf8',
+          laundromat: true,
+        },
+      ],
+      includeDiningPlaza: true,
+      plazaDepth: 3.6,
+      tableCount: 3,
+      includeLawnStrip: false,
+    },
+    // G2 Block — South side directly across Central Street from B3
     {
       buildingName: 'G2 Block',
       edgeIndex: 0,
@@ -2229,8 +2985,16 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
       depth: 3.1,
       shops: [
         {
-          name: 'RIM ZIM',
-          subtitle: 'SNACKS • CHAI • JUICE',
+          name: 'SUBWAY • GHS',
+          subtitle: 'SUBS • WRAPS • COOKIES',
+          accentColor: 0x16a34a,
+          signBg: '#14532d',
+          signFg: '#fef08a',
+          signAccent: '#4ade80',
+        },
+        {
+          name: 'CHOWPAATY JUNCTION',
+          subtitle: 'CHAAT • DOSA • SHAKES',
           accentColor: 0xdb2777,
           signBg: '#831843',
           signFg: '#fce7f3',
@@ -2250,7 +3014,7 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
       tableCount: 6,
       includeLawnStrip: false,
     },
-    // G4 Block — South side facing Mess Hall approach: SBI ATM & Mart + 24x7 Essential Mart
+    // G4 Block — South side facing Mess Hall approach
     {
       buildingName: 'G4 Block',
       edgeIndex: 5,
@@ -2269,6 +3033,14 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
           atm: true,
         },
         {
+          name: 'AMUL & SARAS PARLOUR',
+          subtitle: 'MILK • ICE CREAM • LASSI',
+          accentColor: 0xef4444,
+          signBg: '#991b1b',
+          signFg: '#fef2f2',
+          signAccent: '#facc15',
+        },
+        {
           name: '24×7 ESSENTIAL MART',
           subtitle: 'SNACKS • STATIONERY • MILK',
           accentColor: 0xfacc15,
@@ -2285,7 +3057,7 @@ function buildGhsCentralStreetAndBaba(parent: THREE.Group): void {
   ];
 
   for (const cfg of flushArcades) {
-    buildFlushColonnadeArcade(street, cfg, sharedMats);
+    buildFlushColonnadeArcade(street, cfg, sharedMats, interactables);
   }
 
   // Low black-and-gold wrought-iron garden railings + black-and-white curbs edging the road along G2 & G4 plazas
@@ -2640,6 +3412,250 @@ function buildTedxChowkJunction(parent: THREE.Group): void {
   parent.add(chowk);
 }
 
+/**
+ * GHS Entrance Elevated Seating Terraces, Hedges, Illuminated Billboards & Inter-Block Walkways (step_180_shot_1.png).
+ * All coordinates verified clear of GHS Hostel Main Road, Subway Road, hostel polygons, and TEDx Chowk (d >= 70m).
+ */
+function buildGhsEntranceCourtyardAndWalkways(parent: THREE.Group): void {
+  const m = getMaterials();
+  const group = new THREE.Group();
+  group.name = 'GhsEntranceCourtyardAndWalkways';
+
+  const hedgeMat = new THREE.MeshStandardMaterial({
+    color: 0x2d5a27,
+    roughness: 0.92,
+  });
+  const yellowChairMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    roughness: 0.34,
+    metalness: 0.04,
+  });
+  const blueBinMat = new THREE.MeshStandardMaterial({
+    color: 0x1d6fe8,
+    roughness: 0.36,
+    metalness: 0.08,
+  });
+
+  const addCafeTableWithYellowChairs = (
+    host: THREE.Group,
+    lx: number,
+    baseY: number,
+    lz: number
+  ) => {
+    const t = new THREE.Group();
+    t.position.set(lx, baseY, lz);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.72, 8), m.darkMetal);
+    ped.position.y = 0.36;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.04, 12), m.darkMetal);
+    base.position.y = 0.02;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.055, 16), m.wood);
+    top.position.y = 0.74;
+    top.receiveShadow = true;
+    t.add(ped, base, top);
+
+    const seatGeo = new THREE.BoxGeometry(0.38, 0.05, 0.38);
+    const backGeo = new THREE.BoxGeometry(0.36, 0.34, 0.045);
+    const legGeo = new THREE.CylinderGeometry(0.016, 0.014, 0.42, 6);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const cg = new THREE.Group();
+      cg.position.set(Math.sin(ang) * 0.8, 0, Math.cos(ang) * 0.8);
+      cg.rotation.y = ang + Math.PI;
+      const seat = new THREE.Mesh(seatGeo, yellowChairMat);
+      seat.position.y = 0.43;
+      const back = new THREE.Mesh(backGeo, yellowChairMat);
+      back.position.set(0, 0.62, -0.17);
+      cg.add(seat, back);
+      for (const ox of [-0.15, 0.15]) {
+        for (const oz of [-0.15, 0.15]) {
+          const cl = new THREE.Mesh(legGeo, yellowChairMat);
+          cl.position.set(ox, 0.21, oz);
+          cg.add(cl);
+        }
+      }
+      t.add(cg);
+    }
+    host.add(t);
+  };
+
+  const addIlluminatedBillboard = (
+    host: THREE.Group,
+    lx: number,
+    baseY: number,
+    lz: number,
+    rotY: number,
+    tex: THREE.CanvasTexture
+  ) => {
+    const bb = new THREE.Group();
+    bb.position.set(lx, baseY, lz);
+    bb.rotation.y = rotY;
+    for (const px of [-1.85, 1.85]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.1, 8), m.darkMetal);
+      post.position.set(px, 2.05, 0);
+      bb.add(post);
+    }
+    const frameBox = new THREE.Mesh(new THREE.BoxGeometry(4.55, 2.38, 0.2), m.darkMetal);
+    frameBox.position.set(0, 3.25, 0);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: tex,
+      emissiveIntensity: 0.78,
+      roughness: 0.28,
+    });
+    const faceF = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.15), faceMat);
+    faceF.position.set(0, 3.25, 0.11);
+    const faceB = faceF.clone();
+    faceB.position.z = -0.11;
+    faceB.rotation.y = Math.PI;
+    bb.add(frameBox, faceF, faceB);
+    host.add(bb);
+  };
+
+  const terraceSpecs: {
+    cx: number;
+    cz: number;
+    yaw: number;
+    w: number;
+    d: number;
+    tableXs: number[];
+    billboardTex: THREE.CanvasTexture;
+  }[] = [
+    {
+      // North shoulder inside GHS Main Gate (leading cleanly toward B1 & Pizza Baker's)
+      cx: -168.5,
+      cz: 173.2,
+      yaw: 0.37,
+      w: 10.8,
+      d: 4.6,
+      tableXs: [-2.4, 2.4],
+      billboardTex: createGhsBillboardTexture(
+        'WELCOME TO GHS • MUJ',
+        'GOOD HOST SPACES',
+        'DINING  •  CAFES  •  24×7 LAUNDRY  •  FITNESS',
+        '#1d4ed8',
+        '#f4c430'
+      ),
+    },
+    {
+      // South shoulder across GHS Main Road near gate entrance
+      cx: -185.5,
+      cz: 221.0,
+      yaw: 0.37 + Math.PI,
+      w: 11.6,
+      d: 4.8,
+      tableXs: [-3.4, 0, 3.4],
+      billboardTex: createGhsBillboardTexture(
+        'CAMPUS LIFE • 2025/26',
+        'GHS NIGHT STREET',
+        'LIVE SCREENINGS  •  FOOD FESTS  •  TEDx CHOWK',
+        '#991b1b',
+        '#f4c430'
+      ),
+    },
+  ];
+
+  for (const spec of terraceSpecs) {
+    // Safety guard keeping TEDx Chowk >= 18m clear
+    if (Math.hypot(spec.cx + 258, spec.cz - 224) < 18) continue;
+
+    const tg = new THREE.Group();
+    tg.position.set(spec.cx, 0, spec.cz);
+    tg.rotation.y = spec.yaw;
+
+    const topY = 0.34;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(spec.w, topY, spec.d), m.paver);
+    plinth.position.y = topY * 0.5;
+    plinth.receiveShadow = true;
+    const coping = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.w + 0.14, 0.08, spec.d + 0.14),
+      m.sandstoneDark
+    );
+    coping.position.y = topY - 0.03;
+    tg.add(plinth, coping);
+
+    // Twin low approach steps centered along road-facing (+Z) side
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.17, 0.42), m.sandstoneLight);
+    step1.position.set(0, 0.085, spec.d * 0.5 + 0.46);
+    step1.receiveShadow = true;
+    const step2 = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.17, 0.36), m.sandstoneDark);
+    step2.position.set(0, 0.255, spec.d * 0.5 + 0.18);
+    step2.receiveShadow = true;
+    tg.add(step1, step2);
+
+    // Continuous trimmed dark-green hedges (0.9m tall) wrapping back & outer terrace edges
+    const backHedge = new THREE.Mesh(new THREE.BoxGeometry(spec.w - 0.4, 0.9, 0.68), hedgeMat);
+    backHedge.position.set(0, topY + 0.45, -spec.d * 0.5 + 0.38);
+    tg.add(backHedge);
+    for (const side of [-1, 1] as const) {
+      const sideHedge = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.9, spec.d - 1.1), hedgeMat);
+      sideHedge.position.set(side * (spec.w * 0.5 - 0.38), topY + 0.45, 0.16);
+      tg.add(sideHedge);
+    }
+
+    // Outdoor café tables with yellow chairs
+    for (const tx of spec.tableXs) {
+      addCafeTableWithYellowChairs(tg, tx, topY, -0.05);
+    }
+
+    // Bright blue cylindrical GHS waste bin flanking the steps
+    addBlueWasteBin(tg, 2.35, 0, spec.d * 0.5 + 0.48, blueBinMat, m.darkMetal);
+
+    // Illuminated GHS welcome/event billboard angled slightly toward approaching students
+    addIlluminatedBillboard(tg, spec.w * 0.5 - 2.6, topY, -spec.d * 0.5 + 0.4, 0.18, spec.billboardTex);
+
+    // Leafy shade trees flanking terrace outer corners
+    const treeLX = -(spec.w * 0.5 + 1.35);
+    const treeLZ = -spec.d * 0.25;
+    addShadeTree(tg, treeLX, treeLZ, 0.88);
+    const cosY = Math.cos(spec.yaw);
+    const sinY = Math.sin(spec.yaw);
+    addBoxCollider(
+      spec.cx + treeLX * cosY + treeLZ * sinY,
+      1.6,
+      spec.cz - treeLX * sinY + treeLZ * cosY,
+      0.55,
+      3.2,
+      0.55,
+      'GHS Terrace Tree'
+    );
+
+    group.add(tg);
+  }
+
+  // Crisp paved stone pedestrian alleys running cleanly between B1/B3 and G2/G3/G4
+  const addStoneAlley = (ax: number, az: number, bx: number, bz: number, width: number) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    const mx = (ax + bx) * 0.5;
+    const mz = (az + bz) * 0.5;
+    const yaw = Math.atan2(dx, dz);
+
+    const alley = new THREE.Group();
+    alley.position.set(mx, 0, mz);
+    alley.rotation.y = yaw;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.05, len), m.paver);
+    deck.position.y = 0.025;
+    deck.receiveShadow = true;
+    alley.add(deck);
+    for (const side of [-1, 1] as const) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, len), m.sandstoneDark);
+      curb.position.set(side * (width * 0.5 + 0.09), 0.045, 0);
+      curb.receiveShadow = true;
+      alley.add(curb);
+    }
+    group.add(alley);
+  };
+
+  // B1 / B3 pedestrian alley (verified clear of both B1 & B3 walls!)
+  addStoneAlley(-225.0, 186.0, -236.0, 144.0, 3.6);
+  // G2 / G3 / G4 pedestrian alley (verified clear of G2 & G4, connects straight to pergola!)
+  addStoneAlley(-248.5, 260.5, -260.0, 290.0, 3.6);
+
+  parent.add(group);
+}
+
 export function buildGhsHostels(scene: THREE.Scene): GhsHostelsHandle {
   const root = new THREE.Group();
   root.name = 'ghs_hostels_youtube_overhaul';
@@ -2654,12 +3670,15 @@ export function buildGhsHostels(scene: THREE.Scene): GhsHostelsHandle {
   //    and sloped amber-yellow cantilevered biometric flap-barrier station!
   buildHeroGhsMainGate(root);
 
-  // 3. Flush white-painted ground-floor colonnade arcades (including Pizza Baker's w/ projecting blade sign!),
+  // 3. Flush terracotta-red arched colonnade arcades (authentic 2025/2026 outlets + automated SpaceBasic Laundromat!),
   //    stone dining plazas with bright yellow molded chairs, black-and-white curbs, low black-and-gold garden railings,
   //    overhead string lights, courtyard pergola & BABA Food Court!
-  buildGhsCentralStreetAndBaba(root);
+  buildGhsCentralStreetAndBaba(root, interactables);
 
-  // 4. Authentic TEDx Chowk widened road junction at (-258, 0, 224) — NO STAGE!
+  // 4. GHS Entrance elevated seating terraces, hedges, illuminated billboards, waste bins & stone inter-block walkways!
+  buildGhsEntranceCourtyardAndWalkways(root);
+
+  // 5. Authentic TEDx Chowk widened road junction at (-258, 0, 224) — NO STAGE!
   buildTedxChowkJunction(root);
 
   scene.add(root);

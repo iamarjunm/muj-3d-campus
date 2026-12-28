@@ -28,6 +28,7 @@ import {
   createConcertScreenTexture,
   getCricketFieldTexture,
   getCourtTexture,
+  createCourtyardMandalaWallTexture,
 } from '@/engine/core/textures';
 
 export interface StudentLifeHandle {
@@ -626,6 +627,14 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
+  const ochreCeilingMat = new THREE.MeshStandardMaterial({
+    color: 0xf6deaa,
+    emissive: new THREE.Color(0xffe1a0),
+    emissiveIntensity: 0.22,
+    roughness: 0.86,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
   const alcoveDarkMat = new THREE.MeshStandardMaterial({
     color: 0x3b261b,
     roughness: 0.85,
@@ -636,25 +645,58 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
     roughness: 0.28,
     metalness: 0.18,
   });
-  const glassRailMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdff2ff,
-    roughness: 0.1,
-    metalness: 0.08,
-    transparent: true,
-    opacity: 0.44,
-    side: THREE.DoubleSide,
-  });
   const stripedMarbleMat = new THREE.MeshStandardMaterial({
     map: createStripedMarbleTexture(),
     roughness: 0.24,
     metalness: 0.08,
   });
+  const jaliScreenMat = new THREE.MeshStandardMaterial({
+    map: createJaliBalustradeTexture(),
+    alphaTest: 0.42,
+    roughness: 0.76,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+  const redGraniteMat = new THREE.MeshStandardMaterial({
+    color: 0x5c1f1c,
+    roughness: 0.26,
+    metalness: 0.14,
+  });
+  const pinkSandstoneMat = new THREE.MeshStandardMaterial({
+    color: 0xe8c4aa,
+    roughness: 0.32,
+    metalness: 0.05,
+  });
+  const lionStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xeed8a4,
+    roughness: 0.34,
+    metalness: 0.16,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a43b,
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+  const soilMat = new THREE.MeshStandardMaterial({
+    color: 0x4b3626,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const mandalaWallMat = new THREE.MeshStandardMaterial({
+    map: createCourtyardMandalaWallTexture(),
+    roughness: 0.74,
+    metalness: 0.02,
+  });
+  const f1DeckMats: THREE.Material[] = [
+    ochreMat,
+    ochreMat,
+    stripedMarbleMat,
+    ochreCeilingMat,
+    ochreMat,
+    ochreMat,
+  ];
 
-  const terraceY = STAIRS_TOP_Y; // 6.4m
-  const oldMess = REAL_BUILDINGS.find((b) => b.id === 1162173991);
-  const oldMessHeight = Math.max(oldMess?.height ?? 9.2, terraceY + 7.2); // 13.6m
-
-  // Local frame aligned directly to Grand Staircase:
+  // Local frame aligned directly to Grand Staircase (STAIRS_TOP_Y = 10.4m):
   // local +X = +t (East), local -Z = +s (North), local +Y = world Y (0 = ground!)
   const bw = new THREE.Group();
   bw.name = 'old_mess_complex';
@@ -662,260 +704,154 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   bw.rotation.y = STAIRS_YAW;
   group.add(bw);
 
-  // =========================================================================
-  // 1A. OPEN ROOFTOP CONCOURSE (s ∈ [36.65, 78.0], t ∈ [-20.5, 24.5], y = 6.4)
-  // =========================================================================
-  const concS0 = 36.65;
-  const concS1 = 78.0;
-  const concLen = concS1 - concS0; // 41.35m
-  const concMidZ = -(concS0 + concS1) * 0.5;
-  const concTMin = -20.5;
-  const concTMax = 24.5;
-  const concW = concTMax - concTMin; // 45.0m
-  const concMidX = (concTMin + concTMax) * 0.5; // +2.0m
+  const roofTopY = STAIRS_TOP_Y; // 10.4m
+  const f1FloorY = 5.2;
+  const f1SlabThick = 0.25; // bottom = 4.95m, top = 5.20m
+  const f1SlabBotY = f1FloorY - f1SlabThick; // 4.95m
+  const roofBotY = 9.95;
 
-  // Solid sandstone podium block supporting the elevated open-air concourse
-  const concPodium = new THREE.Mesh(
-    new THREE.BoxGeometry(concW, terraceY, concLen),
-    m.sandstone
+  const bwTMin = -19.5;
+  const bwTMax = 24.5;
+  const bwW = bwTMax - bwTMin; // 44.0m
+  const bwMidX = (bwTMin + bwTMax) * 0.5; // +2.5m
+  const bwS0 = 34.0;
+  const bwS1 = 86.0;
+  const bwDepth = bwS1 - bwS0; // 52.0m
+  const bwMidZ = -(bwS0 + bwS1) * 0.5; // -60.0m
+  const rearZ = -85.0; // s = 85.0m
+
+  // =========================================================================
+  // 2A. SOUTH RETAINING BACKWALL (s = 34.0, y = 0..10.0) & FLOOR (y = 0.02)
+  //     Tucked cleanly behind the Grand Staircase steps!
+  // =========================================================================
+  const southWall = new THREE.Mesh(
+    new THREE.BoxGeometry(bwW + 0.4, 10.0, 0.65),
+    ochreMat
   );
-  concPodium.position.set(concMidX, terraceY * 0.5, concMidZ);
-  concPodium.receiveShadow = true;
-  bw.add(concPodium);
-
-  // Crisp paver deck surface flush at y = 6.4
-  const concDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(concW, 0.06, concLen),
-    m.paver
-  );
-  concDeck.position.set(concMidX, terraceY - 0.02, concMidZ);
-  concDeck.receiveShadow = true;
-  bw.add(concDeck);
-
-  // Terracotta-red runner continuing from Grand Staircase straight to Dais & Overlook
-  const runnerS = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.04, 9.4), m.sandstoneDark);
-  runnerS.position.set(0, terraceY + 0.015, -41.35);
-  runnerS.receiveShadow = true;
-  bw.add(runnerS);
-  const runnerN = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.04, 16.0), m.sandstoneDark);
-  runnerN.position.set(0, terraceY + 0.015, -70.0);
-  runnerN.receiveShadow = true;
-  bw.add(runnerN);
-  for (const bx of [-3.21, 3.21]) {
-    const borderS = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 9.4), m.whitePlaster);
-    borderS.position.set(bx, terraceY + 0.02, -41.35);
-    bw.add(borderS);
-    const borderN = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 16.0), m.whitePlaster);
-    borderN.position.set(bx, terraceY + 0.02, -70.0);
-    bw.add(borderN);
+  southWall.position.set(bwMidX, 5.0, -bwS0);
+  southWall.receiveShadow = true;
+  bw.add(southWall);
+  // Crisp white pilasters & cornice bands breaking up the South interior backdrop
+  for (let px = bwTMin + 3.0; px <= bwTMax - 2.5; px += 6.5) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.65, 9.85, 0.82), m.whitePlaster);
+    pil.position.set(px, 4.925, -bwS0 - 0.14);
+    bw.add(pil);
   }
-  // Cross runner leading directly toward the North-East Roof-to-Ground Staircase (t=14..22)
-  const crossRunner = new THREE.Mesh(new THREE.BoxGeometry(20.0, 0.04, 4.4), m.sandstoneDark);
-  crossRunner.position.set(11.0, terraceY + 0.016, -74.0);
-  crossRunner.receiveShadow = true;
-  bw.add(crossRunner);
+  const southMidBand = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.5, 0.28, 0.9), m.sandstoneDark);
+  southMidBand.position.set(bwMidX, f1FloorY - 0.05, -bwS0 - 0.14);
+  bw.add(southMidBand);
+  addLocalWallSegment(bwS0, bwTMin, bwS0, bwTMax, 0.45, 0, 10.0, 'Old Mess South Wall');
 
-  // Central Raised Viewing Dais (s ∈ [48, 60], |t| <= 10, top y = 7.4) + 5 transition steps (s ∈ [46, 62], |t| <= 12)
-  for (let i = 0; i < 5; i++) {
-    const inset = i * 0.4;
-    const stepW = 24.0 - inset * 2;
-    const stepD = 16.0 - inset * 2;
-    const stepTop = terraceY + (i + 1) * 0.2;
-    const stepMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(stepW, 0.2, stepD),
-      i === 4 ? m.sandstoneLight : i % 2 === 0 ? m.sandstone : m.whitePlaster
-    );
-    stepMesh.position.set(0, stepTop - 0.1, -54.0);
-    stepMesh.receiveShadow = true;
-    bw.add(stepMesh);
-  }
-  const daisSurface = new THREE.Mesh(new THREE.BoxGeometry(20.0, 0.05, 12.0), m.paver);
-  daisSurface.position.set(0, 7.385, -54.0);
-  daisSurface.receiveShadow = true;
-  bw.add(daisSurface);
-  for (const [ds, dt] of [
-    [48.9, -9.1],
-    [48.9, 9.1],
-    [59.1, -9.1],
-    [59.1, 9.1],
-  ] as [number, number][]) {
-    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.72, 10), m.whitePlaster);
-    bollard.position.set(dt, 7.76, -ds);
-    bw.add(bollard);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), m.stringLight);
-    orb.position.set(dt, 8.2, -ds);
-    bw.add(orb);
-  }
-
-  // Ornate Carved White Rajasthani Jali Perimeter Balustrades & exterior blind-arch articulation
-  const jaliBalMat = new THREE.MeshStandardMaterial({
-    map: createJaliBalustradeTexture(),
-    alphaTest: 0.45,
-    roughness: 0.78,
-    metalness: 0.02,
-    side: THREE.DoubleSide,
-  });
-  for (const side of [-1, 1] as const) {
-    const edgeX = side < 0 ? concTMin + 0.45 : concTMax - 0.45;
-    const outerWallX = side < 0 ? concTMin : concTMax;
-
-    // Cornice, carved jali lattice panel, & top coping rail along full concourse flank
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.24, concLen), m.sandstoneDark);
-    curb.position.set(edgeX, terraceY + 0.12, concMidZ);
-    bw.add(curb);
-    const jaliPanel = new THREE.Mesh(new THREE.PlaneGeometry(concLen, 0.86), jaliBalMat);
-    jaliPanel.position.set(edgeX, terraceY + 0.67, concMidZ);
-    jaliPanel.rotation.y = Math.PI / 2;
-    bw.add(jaliPanel);
-    const coping = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.18, concLen + 0.1), m.whitePlaster);
-    coping.position.set(edgeX, terraceY + 1.14, concMidZ);
-    bw.add(coping);
-    for (let sz = concS0 + 0.4; sz <= concS1 - 0.2; sz += 5.1) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.18, 0.56), m.whitePlaster);
-      pier.position.set(edgeX, terraceY + 0.59, -sz);
-      bw.add(pier);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.7), m.sandstoneDark);
-      cap.position.set(edgeX, terraceY + 1.24, -sz);
-      bw.add(cap);
-    }
-
-    // Ground-level decorative blind pilasters & recessed windows along podium flank walls
-    for (let sz = concS0 + 4.5; sz <= concS1 - 4.0; sz += 7.4) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, terraceY, 0.85), m.whitePlaster);
-      pil.position.set(outerWallX + side * 0.18, terraceY * 0.5, -sz);
-      bw.add(pil);
-      if (sz + 3.7 <= concS1 - 2.0) {
-        const win = buildRajasthaniSideWindow(2.0, 2.5, m.whitePlaster, m.glassFacade, m.darkMetal);
-        win.position.set(outerWallX + side * 0.1, 2.2, -(sz + 3.7));
-        win.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-        bw.add(win);
-      }
-    }
-
-    // Solid flank wall collider (y = 0..8.4)
-    addLocalWallSegment(concS0, outerWallX, concS1, outerWallX, 0.55, 0, 8.4, `Old Mess Concourse Flank ${side < 0 ? 'W' : 'E'}`);
-  }
-  // Short South corner return walls closing jog from academic.ts Grand Staircase balustrade (|t|=22.48)
-  const jogW = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.25, 0.6), m.whitePlaster);
-  jogW.position.set(-21.5, terraceY + 0.625, -concS0);
-  bw.add(jogW);
-  const jogE = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.25, 0.6), m.whitePlaster);
-  jogE.position.set(23.5, terraceY + 0.625, -concS0);
-  bw.add(jogE);
-  addLocalWallSegment(concS0, -22.5, concS0, concTMin, 0.45, 0, 8.4, 'Old Mess Concourse SW Return');
-  addLocalWallSegment(concS0, 22.5, concS0, concTMax, 0.45, 0, 8.4, 'Old Mess Concourse SE Return');
-
-  // 3 White Rajasthani Chhatris crowning the elevated concourse (2 more sit on academic.ts terrace = 5 total!)
-  const concChhatris: [number, number][] = [
-    [54.0, -17.0],
-    [54.0, 21.0],
-    [73.5, -16.8],
-  ];
-  for (const [cs, ct] of concChhatris) {
-    buildSmallChhatri(bw, ct, terraceY, -cs, 1.0, m);
-    addLocalBoxCollider(cs, terraceY + 1.8, ct, 2.4, 3.6, 2.4, 'Old Mess Rooftop Chhatri');
-  }
-
-  // Full-width glass-railed overlook lip at s = 78.0, y = 6.4 — keeps Grand Staircase as a standalone open roof!
-  const buildOverlookRail = (tA: number, tB: number) => {
-    const len = tB - tA;
-    const midX = (tA + tB) * 0.5;
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(len, 0.24, 0.36), m.whitePlaster);
-    curb.position.set(midX, terraceY + 0.12, -78.0);
-    bw.add(curb);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(len - 0.1, 0.96, 0.08), glassRailMat);
-    glass.position.set(midX, terraceY + 0.72, -78.0);
-    bw.add(glass);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.14), m.darkMetal);
-    rail.position.set(midX, terraceY + 1.24, -78.0);
-    bw.add(rail);
-    const posts = Math.max(2, Math.ceil(len / 3.4) + 1);
-    for (let i = 0; i < posts; i++) {
-      const px = tA + (i / (posts - 1)) * len;
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), m.darkMetal);
-      post.position.set(px, terraceY + 0.7, -78.0);
-      bw.add(post);
-    }
-  };
-  buildOverlookRail(-20.5, 24.5);
-  // Solid wall sealing the entire North rooftop face at s = 78.0 (podium below + glass railing above — NO connection to Old Mess!)
-  addLocalWallSegment(78.0, -20.5, 78.0, 28.0, 0.4, 0, 8.4, 'Grand Terrace North Seal Wall');
-  // Ground-level Old Mess opens cleanly on West & East (no flank masonry wall or east jog wall!)
-
-  // =========================================================================
-  // 1C. GROUND-LEVEL DOUBLE-HEIGHT OCHRE BREEZEWAY (y = 0, s ∈ [78, 124], t ∈ [-19, +28])
-  // =========================================================================
-  const bwTMin = -19.0;
-  const bwTMax = 28.0;
-  const bwW = bwTMax - bwTMin; // 47.0m
-  const bwMidX = (bwTMin + bwTMax) * 0.5; // +4.5m
-  const bwS0 = 78.0;
-  const bwS1 = 124.0;
-  const bwDepth = bwS1 - bwS0; // 46.0m
-  const bwMidZ = -(bwS0 + bwS1) * 0.5; // -101.0m
-  const rearZ = -123.0; // s = 123.0
-
-  // Striped cream-and-gray marble floor at y = 0.02
+  // Striped cream-and-gray marble ground floor (top strictly at y = 0.02)
   const marbleFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(bwW + 0.4, 0.06, bwDepth + 0.6),
+    new THREE.BoxGeometry(bwW + 0.6, 0.06, bwDepth + 0.4),
     stripedMarbleMat
   );
-  marbleFloor.position.set(bwMidX, -0.01, bwMidZ); // top surface strictly at y = 0.02
+  marbleFloor.position.set(bwMidX, -0.01, bwMidZ);
   marbleFloor.receiveShadow = true;
   bw.add(marbleFloor);
 
-  // Subtle terracotta service walkway strip in front of the 5 food bays
+  // Cream-sandstone threshold curbs along West & East open-air flanks (flush y = 0.03)
+  for (const edgeX of [bwTMin, bwTMax]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, bwDepth), m.sandstoneLight);
+    curb.position.set(edgeX, 0.01, bwMidZ);
+    curb.receiveShadow = true;
+    bw.add(curb);
+  }
+
+  // Subtle terracotta service walkway strip in front of Ground Floor Nescafé & CCD
   const serviceStrip = new THREE.Mesh(
     new THREE.BoxGeometry(bwW - 2.0, 0.03, 3.6),
     m.sandstoneDark
   );
-  serviceStrip.position.set(bwMidX, 0.018, -119.2);
+  serviceStrip.position.set(bwMidX, 0.018, -81.0);
   serviceStrip.receiveShadow = true;
   bw.add(serviceStrip);
 
-  // 4-part Walkable 1st-Floor Deck (y = 6.2..6.8) with EXACT open stairwell cutouts on Left & Right!
-  // Left stairwell cutout: s ∈ [86, 102], t ∈ [-17.4, -14.2]
-  // Right stairwell cutout: s ∈ [86, 102], t ∈ [23.2, 26.4]
+  // =========================================================================
+  // 2B. 1ST-FLOOR DECK (y = 4.95..5.20) WITH EXACT STAIRWELL CUTOUTS
+  //     Left cutout:  s ∈ [42.0, 58.0], t ∈ [-17.4, -14.2]
+  //     Right cutout: s ∈ [42.0, 58.0], t ∈ [19.8, 23.0]
+  // =========================================================================
   const f1Slabs: { x: number; w: number; z: number; d: number }[] = [
-    { x: 4.5, w: 37.4, z: -101.1, d: 46.2 },    // Center deck: t ∈ [-14.2, 23.2], s ∈ [78, 124.2]
-    { x: -16.7, w: 5.0, z: -113.1, d: 22.2 },   // North landing L: t ∈ [-19.2, -14.2], s ∈ [102, 124.2]
-    { x: 25.7, w: 5.0, z: -113.1, d: 22.2 },    // North landing R: t ∈ [23.2, 28.2], s ∈ [102, 124.2]
-    { x: -16.7, w: 5.0, z: -82.0, d: 8.0 },     // South apron L: t ∈ [-19.2, -14.2], s ∈ [78, 86]
-    { x: 25.7, w: 5.0, z: -82.0, d: 8.0 },      // South apron R: t ∈ [23.2, 28.2], s ∈ [78, 86]
-    { x: -18.3, w: 1.8, z: -94.0, d: 16.0 },    // Outer strip L: t ∈ [-19.2, -17.4], s ∈ [86, 102]
-    { x: 27.3, w: 1.8, z: -94.0, d: 16.0 },     // Outer strip R: t ∈ [26.4, 28.2], s ∈ [86, 102]
+    { x: 2.8, w: 34.0, z: -60.0, d: 52.0 },    // Center deck: t ∈ [-14.2, 19.8], s ∈ [34, 86]
+    { x: -16.85, w: 5.3, z: -72.0, d: 28.0 },  // North landing L: t ∈ [-19.5, -14.2], s ∈ [58, 86]
+    { x: 22.15, w: 4.7, z: -72.0, d: 28.0 },   // North landing R: t ∈ [19.8, 24.5], s ∈ [58, 86]
+    { x: -16.85, w: 5.3, z: -38.0, d: 8.0 },   // South apron L: t ∈ [-19.5, -14.2], s ∈ [34, 42]
+    { x: 22.15, w: 4.7, z: -38.0, d: 8.0 },    // South apron R: t ∈ [19.8, 24.5], s ∈ [34, 42]
+    { x: -18.45, w: 2.1, z: -50.0, d: 16.0 },  // Outer strip L: t ∈ [-19.5, -17.4], s ∈ [42, 58]
+    { x: 23.75, w: 1.5, z: -50.0, d: 16.0 },   // Outer strip R: t ∈ [23.0, 24.5], s ∈ [42, 58]
   ];
   for (const sl of f1Slabs) {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(sl.w, 0.6, sl.d), ochreMat);
-    slab.position.set(sl.x, 6.5, sl.z);
-    slab.castShadow = true;
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(sl.w, f1SlabThick, sl.d),
+      f1DeckMats
+    );
+    slab.position.set(sl.x, f1SlabBotY + f1SlabThick * 0.5, sl.z);
     slab.receiveShadow = true;
     bw.add(slab);
   }
-  // Subtle perimeter fascia trim rimming the y = 6.8 canopy
-  const rimW = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, bwDepth + 0.4), m.sandstoneDark);
-  rimW.position.set(-19.0, 7.16, bwMidZ);
-  bw.add(rimW);
-  const rimE = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, bwDepth + 0.4), m.sandstoneDark);
-  rimE.position.set(28.0, 7.16, bwMidZ);
-  bw.add(rimE);
 
-  // Walkable Symmetric Left (t=-15.8) & Right (t=+24.8) Internal Staircases (s=86 -> 102, y=0 -> 6.8)
-  const omSteps = 28;
+  // Luminous ceiling soffit directly beneath the y = 10.4m Grand Staircase platform
+  const f1Ceiling = new THREE.Mesh(
+    new THREE.BoxGeometry(bwW + 0.1, 0.08, bwDepth + 0.1),
+    ochreCeilingMat
+  );
+  f1Ceiling.position.set(bwMidX, roofBotY - 0.01, bwMidZ); // bottom at 9.90, top at 9.98
+  f1Ceiling.receiveShadow = true;
+  bw.add(f1Ceiling);
+
+  // Subtle perimeter fascia bands on open West & East flanks (ZERO side walls!)
+  const fasciaSignMat = makeGlowSign(
+    'OLD MESS • FOOD COURT',
+    'NESCAFÉ • CCD • UPPER FOOD COURT',
+    '#4a1d0b',
+    '#fff3d6',
+    '#fb923c',
+    768,
+    96,
+    0.68
+  );
+  for (const side of [-1, 1] as const) {
+    const edgeX = side < 0 ? bwTMin : bwTMax;
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, bwDepth + 0.2), m.sandstoneDark);
+    midBand.position.set(edgeX, f1SlabBotY + 0.16, bwMidZ);
+    bw.add(midBand);
+    const midTrim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, bwDepth + 0.26), m.whitePlaster);
+    midTrim.position.set(edgeX, f1FloorY - 0.02, bwMidZ);
+    bw.add(midTrim);
+    const topBand = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, bwDepth + 0.24), m.sandstoneDark);
+    topBand.position.set(edgeX, roofBotY - 0.08, bwMidZ);
+    bw.add(topBand);
+
+    const sideBanner = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 0.85), fasciaSignMat);
+    sideBanner.position.set(edgeX + side * 0.2, 5.08, -60.0);
+    sideBanner.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    bw.add(sideBanner);
+  }
+
+  // =========================================================================
+  // 2C. WALKABLE SYMMETRIC INTERNAL STAIRCASES (s = 42 -> 58, y = 0 -> 5.2m)
+  //     Left: t ∈ [-17.4, -14.2] (center -15.8)
+  //     Right: t ∈ [19.8, 23.0] (center +21.4)
+  // =========================================================================
+  const omSteps = 22;
+  const omS0 = 42.0;
   const omRun = 16.0;
   const omStepD = omRun / omSteps;
-  const omStepH = 6.8 / omSteps;
-  const omSlopeLen = Math.hypot(omRun, 6.8);
-  const omSlopeAng = Math.atan2(6.8, omRun);
+  const omStepH = f1FloorY / omSteps;
+  const omSlopeLen = Math.hypot(omRun, f1FloorY);
+  const omSlopeAng = Math.atan2(f1FloorY, omRun);
+
   for (const [stairLabel, sx] of [
     ['W', -15.8],
-    ['E', 24.8],
+    ['E', 21.4],
   ] as [string, number][]) {
     for (let i = 0; i < omSteps; i++) {
       const topY = (i + 1) * omStepH;
-      const sz = -(86.0 + (i + 0.5) * omStepD);
+      const sz = -(omS0 + (i + 0.5) * omStepD);
       const step = new THREE.Mesh(
-        new THREE.BoxGeometry(3.15, topY, omStepD + 0.04),
+        new THREE.BoxGeometry(3.14, topY, omStepD + 0.04),
         i % 2 === 0 ? m.sandstoneLight : m.sandstone
       );
       step.position.set(sx, topY * 0.5, sz);
@@ -925,216 +861,382 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       nose.position.set(sx, topY + 0.01, sz + omStepD * 0.44);
       bw.add(nose);
     }
+
     for (const side of [-1, 1] as const) {
-      const rx = sx + side * 1.55;
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, omSlopeLen + 0.25), m.whitePlaster);
-      rail.position.set(rx, 3.4 + 0.96, -94.0);
-      rail.rotation.x = omSlopeAng;
-      bw.add(rail);
+      const rx = sx + side * 1.54;
+      const topRail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.09, omSlopeLen + 0.25),
+        m.whitePlaster
+      );
+      topRail.position.set(rx, f1FloorY * 0.5 + 0.96, -(omS0 + omRun * 0.5));
+      topRail.rotation.x = omSlopeAng;
+      bw.add(topRail);
+
+      const midRail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.06, omSlopeLen + 0.16),
+        m.whitePlaster
+      );
+      midRail.position.set(rx, f1FloorY * 0.5 + 0.54, -(omS0 + omRun * 0.5));
+      midRail.rotation.x = omSlopeAng;
+      bw.add(midRail);
+
+      // Horizontal 1F stairwell rim guardrail along the floor cutout edge
+      const f1EdgeRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, omRun + 0.1), m.whitePlaster);
+      f1EdgeRail.position.set(rx, f1FloorY + 1.0, -(omS0 + omRun * 0.5));
+      bw.add(f1EdgeRail);
+      const f1EdgeMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, omRun + 0.1), m.whitePlaster);
+      f1EdgeMid.position.set(rx, f1FloorY + 0.52, -(omS0 + omRun * 0.5));
+      bw.add(f1EdgeMid);
+
       for (let p = 0; p <= 4; p++) {
         const f = p / 4;
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), m.whitePlaster);
-        post.position.set(rx, f * 6.8 + 0.48, -(86.0 + f * omRun));
+        post.position.set(rx, f * f1FloorY + 0.48, -(omS0 + f * omRun));
         bw.add(post);
+
+        const rimPost = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.02, 0.07), m.whitePlaster);
+        rimPost.position.set(rx, f1FloorY + 0.51, -(omS0 + f * omRun));
+        bw.add(rimPost);
       }
-      addLocalWallSegment(86.0, sx + side * 1.6, 102.0, sx + side * 1.6, 0.14, 0, 8.2, `Old Mess Stair Rail ${stairLabel}${side}`);
+      addLocalWallSegment(
+        omS0,
+        sx + side * 1.6,
+        omS0 + omRun,
+        sx + side * 1.6,
+        0.14,
+        0,
+        6.5,
+        `Old Mess Stair Rail ${stairLabel}${side}`
+      );
     }
-    // 1st-floor stairwell drop guardrail across South edge (s = 86.0)
-    const dropRail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 0.14), m.whitePlaster);
-    dropRail.position.set(sx, 7.35, -86.0);
-    bw.add(dropRail);
-    addLocalWallSegment(86.0, sx - 1.6, 86.0, sx + 1.6, 0.14, 6.6, 8.4, `Old Mess Stairwell Guard ${stairLabel}`);
+
+    // 1st-floor South stairwell drop guardrail (s = 42.0)
+    const dropTop = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.1, 0.14), m.whitePlaster);
+    dropTop.position.set(sx, f1FloorY + 1.0, -omS0);
+    bw.add(dropTop);
+    const dropMid = new THREE.Mesh(new THREE.BoxGeometry(3.18, 0.06, 0.08), m.whitePlaster);
+    dropMid.position.set(sx, f1FloorY + 0.52, -omS0);
+    bw.add(dropMid);
+    for (let k = -1; k <= 1; k++) {
+      const dPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.02, 0.08), m.whitePlaster);
+      dPost.position.set(sx + k * 0.95, f1FloorY + 0.51, -omS0);
+      bw.add(dPost);
+    }
+    addLocalWallSegment(
+      omS0,
+      sx - 1.6,
+      omS0,
+      sx + 1.6,
+      0.14,
+      5.0,
+      6.6,
+      `Old Mess Stairwell Guard ${stairLabel}`
+    );
   }
 
-  // Open-air outer support yellow columns along West (t = -18.2) & East (t = +27.2) sides — ZERO side walls!
-  for (const fx of [-18.2, 27.2]) {
-    for (const sz of [84.0, 98.0, 110.0, 121.5]) {
-      const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 6.2, 14), ochreMat);
-      pCol.position.set(fx, 3.1, -sz);
-      pCol.castShadow = true;
-      bw.add(pCol);
-      const pBase = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.64, 0.34, 12), m.sandstoneLight);
-      pBase.position.set(fx, 0.17, -sz);
-      bw.add(pBase);
-      addLocalBoxCollider(sz, 3.1, fx, 0.96, 6.2, 0.96, 'Old Mess Open Colonnade Pillar');
-    }
-  }
+  // =========================================================================
+  // 2D. OPEN-AIR COLONNADE, STRING LIGHTS, LED DOWNLIGHTS & 1F SAFETY RAILS
+  // =========================================================================
+  const flankColS = [38.0, 48.0, 56.0, 65.0, 73.0, 81.0];
+  const gfOuterColGeo = new THREE.CylinderGeometry(0.36, 0.4, f1SlabBotY, 14);
+  const gfOuterBaseGeo = new THREE.CylinderGeometry(0.46, 0.5, 0.28, 12);
+  const gfOuterCapGeo = new THREE.CylinderGeometry(0.52, 0.38, 0.26, 12);
+  const f1OuterColH = roofBotY - f1FloorY; // 4.75m
+  const f1OuterColGeo = new THREE.CylinderGeometry(0.33, 0.37, f1OuterColH, 12);
+  const f1OuterBaseGeo = new THREE.CylinderGeometry(0.44, 0.48, 0.24, 12);
+  const f1OuterCapGeo = new THREE.CylinderGeometry(0.48, 0.35, 0.24, 12);
 
-  // 2nd-Floor Open Dining / Gallery Level (y = 6.8 .. 11.4) matching real 2-story Old Mess!
-  const f2Roof = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.6, 0.55, bwDepth + 0.6), ochreMat);
-  f2Roof.position.set(bwMidX, 11.35, bwMidZ);
-  f2Roof.castShadow = false;
-  f2Roof.receiveShadow = true;
-  bw.add(f2Roof);
-  const f2Fascia = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.9, 0.24, bwDepth + 0.9), m.whitePlaster);
-  f2Fascia.position.set(bwMidX, 11.72, bwMidZ);
-  bw.add(f2Fascia);
-  // Upper-floor yellow colonnade columns + white safety railing along all 3 open sides
-  for (const fx of [-18.2, 27.2]) {
-    for (const sz of [84.0, 98.0, 110.0, 121.5]) {
-      const uCol = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 4.3, 12), ochreMat);
-      uCol.position.set(fx, 8.95, -sz);
+  for (const fx of [-18.6, 23.6]) {
+    for (const sz of flankColS) {
+      // Ground-floor outer yellow column (y = 0 .. 4.95)
+      const gCol = new THREE.Mesh(gfOuterColGeo, ochreMat);
+      gCol.position.set(fx, f1SlabBotY * 0.5, -sz);
+      gCol.castShadow = true;
+      bw.add(gCol);
+      const gBase = new THREE.Mesh(gfOuterBaseGeo, m.sandstoneLight);
+      gBase.position.set(fx, 0.14, -sz);
+      bw.add(gBase);
+      const gCap = new THREE.Mesh(gfOuterCapGeo, m.sandstoneLight);
+      gCap.position.set(fx, f1SlabBotY - 0.13, -sz);
+      bw.add(gCap);
+      addLocalBoxCollider(sz, f1SlabBotY * 0.5, fx, 0.84, f1SlabBotY, 0.84, 'Old Mess Outer Pillar GF');
+
+      // 1st-floor outer yellow column (y = 5.2 .. 9.95)
+      const uCol = new THREE.Mesh(f1OuterColGeo, ochreMat);
+      uCol.position.set(fx, f1FloorY + f1OuterColH * 0.5, -sz);
       bw.add(uCol);
+      const uBase = new THREE.Mesh(f1OuterBaseGeo, m.sandstoneLight);
+      uBase.position.set(fx, f1FloorY + 0.12, -sz);
+      bw.add(uBase);
+      const uCap = new THREE.Mesh(f1OuterCapGeo, m.sandstoneLight);
+      uCap.position.set(fx, roofBotY - 0.12, -sz);
+      bw.add(uCap);
+      addLocalBoxCollider(
+        sz,
+        f1FloorY + f1OuterColH * 0.5,
+        fx,
+        0.78,
+        f1OuterColH,
+        0.78,
+        'Old Mess Outer Pillar 1F'
+      );
     }
-    const uRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.05, bwDepth - 0.8), m.whitePlaster);
-    uRail.position.set(fx, 7.35, bwMidZ);
-    bw.add(uRail);
   }
-  const f2FrontRail = new THREE.Mesh(new THREE.BoxGeometry(bwW - 0.8, 1.05, 0.18), m.whitePlaster);
-  f2FrontRail.position.set(bwMidX, 7.35, -78.4);
-  bw.add(f2FrontRail);
-  // Solid 1st-floor perimeter safety railing colliders (minY=6.6, maxY=8.4)
-  addLocalWallSegment(78.0, -18.2, 122.0, -18.2, 0.22, 6.6, 8.4, 'Old Mess 1F Rail W');
-  addLocalWallSegment(78.0, 27.2, 122.0, 27.2, 0.22, 6.6, 8.4, 'Old Mess 1F Rail E');
-  addLocalWallSegment(78.4, -18.2, 78.4, 27.2, 0.22, 6.6, 8.4, 'Old Mess 1F Rail S');
 
-  // Tall smooth yellow cylindrical columns (y = 0..6.2) with slim box collider on EVERY column!
-  const colRowsS = [98.0, 110.0];
-  const colColsT = [-12.0, -3.5, 5.0, 13.8, 22.2];
+  // Waist-high white safety railings on 1st Floor open-air flanks (ZERO ground-blocking walls!)
+  const railS0 = 34.2;
+  const railS1 = 83.2;
+  const railLen = railS1 - railS0;
+  const railMidZ = -(railS0 + railS1) * 0.5;
+  for (const [label, rx] of [
+    ['W', -19.25],
+    ['E', 24.25],
+  ] as [string, number][]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, railLen), m.sandstoneLight);
+    curb.position.set(rx, f1FloorY + 0.09, railMidZ);
+    bw.add(curb);
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, railLen), m.whitePlaster);
+    mid.position.set(rx, f1FloorY + 0.56, railMidZ);
+    bw.add(mid);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, railLen), m.whitePlaster);
+    top.position.set(rx, f1FloorY + 1.0, railMidZ);
+    bw.add(top);
+
+    const postCount = Math.floor(railLen / 2.45) + 1;
+    const postGeo = new THREE.BoxGeometry(0.08, 0.96, 0.08);
+    const postInst = new THREE.InstancedMesh(postGeo, m.whitePlaster, postCount);
+    const pDummy = new THREE.Object3D();
+    for (let i = 0; i < postCount; i++) {
+      const ps = railS0 + (i / (postCount - 1)) * railLen;
+      pDummy.position.set(rx, f1FloorY + 0.54, -ps);
+      pDummy.updateMatrix();
+      postInst.setMatrixAt(i, pDummy.matrix);
+    }
+    postInst.instanceMatrix.needsUpdate = true;
+    bw.add(postInst);
+
+    addLocalWallSegment(railS0, rx, railS1, rx, 0.18, 5.0, 6.6, `Old Mess 1F Rail ${label}`);
+  }
+
+  // Interior smooth yellow cylindrical columns (s = 56, 70; t = [-11.5, -2.5, 6.5, 15.5])
+  const colRowsS = [56.0, 70.0];
+  const colColsT = [-11.5, -2.5, 6.5, 15.5];
+  const gfIntColGeo = new THREE.CylinderGeometry(0.42, 0.46, f1SlabBotY, 16);
+  const gfIntBaseGeo = new THREE.CylinderGeometry(0.56, 0.64, 0.32, 12);
+  const gfIntCapGeo = new THREE.CylinderGeometry(0.62, 0.44, 0.28, 12);
+  const f1IntColGeo = new THREE.CylinderGeometry(0.36, 0.4, f1OuterColH, 14);
+
   for (const cs of colRowsS) {
     for (const ct of colColsT) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 6.2, 16), ochreMat);
-      col.position.set(ct, 3.1, -cs);
+      // Ground-floor column
+      const col = new THREE.Mesh(gfIntColGeo, ochreMat);
+      col.position.set(ct, f1SlabBotY * 0.5, -cs);
       col.castShadow = true;
       bw.add(col);
-      const colBase = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.72, 0.36, 12), m.sandstoneLight);
-      colBase.position.set(ct, 0.18, -cs);
+      const colBase = new THREE.Mesh(gfIntBaseGeo, m.sandstoneLight);
+      colBase.position.set(ct, 0.16, -cs);
       bw.add(colBase);
-      const colCap = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.5, 0.34, 12), m.sandstoneLight);
-      colCap.position.set(ct, 6.02, -cs);
+      const colCap = new THREE.Mesh(gfIntCapGeo, m.sandstoneLight);
+      colCap.position.set(ct, f1SlabBotY - 0.14, -cs);
       bw.add(colCap);
+      addLocalBoxCollider(cs, f1SlabBotY * 0.5, ct, 0.94, f1SlabBotY, 0.94, 'Old Mess Breezeway Column GF');
 
-      addLocalBoxCollider(cs, 3.1, ct, 1.0, 6.2, 1.0, 'Old Mess Breezeway Column');
+      // 1st-floor column aligned cleanly above
+      const uCol = new THREE.Mesh(f1IntColGeo, ochreMat);
+      uCol.position.set(ct, f1FloorY + f1OuterColH * 0.5, -cs);
+      bw.add(uCol);
+      const uBase = new THREE.Mesh(f1OuterBaseGeo, m.sandstoneLight);
+      uBase.position.set(ct, f1FloorY + 0.12, -cs);
+      bw.add(uBase);
+      const uCap = new THREE.Mesh(f1OuterCapGeo, m.sandstoneLight);
+      uCap.position.set(ct, roofBotY - 0.12, -cs);
+      bw.add(uCap);
+      addLocalBoxCollider(
+        cs,
+        f1FloorY + f1OuterColH * 0.5,
+        ct,
+        0.84,
+        f1OuterColH,
+        0.84,
+        'Old Mess Breezeway Column 1F'
+      );
     }
 
-    // Warm string lights slung cleanly between adjacent yellow columns
+    // Glowing string lights slung between interior columns on Ground Floor
     for (let i = 0; i < colColsT.length - 1; i++) {
       addStringLightStrand(
         bw,
-        new THREE.Vector3(colColsT[i], 5.45, -cs),
-        new THREE.Vector3(colColsT[i + 1], 5.45, -cs),
-        0.38,
+        new THREE.Vector3(colColsT[i], 4.38, -cs),
+        new THREE.Vector3(colColsT[i + 1], 4.38, -cs),
+        0.32,
         8,
+        m.darkMetal,
+        m.stringLight
+      );
+      addStringLightStrand(
+        bw,
+        new THREE.Vector3(colColsT[i], 9.3, -cs),
+        new THREE.Vector3(colColsT[i + 1], 9.3, -cs),
+        0.26,
+        7,
         m.darkMetal,
         m.stringLight
       );
     }
   }
-
-  // Recessed round ceiling LED downlights across the double-height ochre soffit
-  const dlDiscGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.06, 12);
-  const dlTrimGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.04, 12);
-  const addCeilLight = (lx: number, lz: number) => {
-    const trim = new THREE.Mesh(dlTrimGeo, m.darkMetal);
-    trim.position.set(lx, 6.2, lz);
-    bw.add(trim);
-    const dl = new THREE.Mesh(dlDiscGeo, m.fluorescent);
-    dl.position.set(lx, 6.18, lz);
-    bw.add(dl);
-  };
-  for (const sz of [84, 92, 100, 108, 116]) {
-    for (const tx of [-13, -5, 3, 11]) addCeilLight(tx, -sz);
-    if (sz >= 96) {
-      for (const tx of [18, 25]) addCeilLight(tx, -sz);
-    } else {
-      addCeilLight(25, -sz);
-    }
+  // Longitudinal warm string-light strands linking row s=56 to s=70 on outer bays
+  for (const ct of [-11.5, 15.5]) {
+    addStringLightStrand(
+      bw,
+      new THREE.Vector3(ct, 4.38, -56.0),
+      new THREE.Vector3(ct, 4.38, -70.0),
+      0.34,
+      8,
+      m.darkMetal,
+      m.stringLight
+    );
   }
 
-  // Subtle warm point lights illuminating the ground-level ochre breezeway
-  for (const [lt, ls] of [
-    [-7.5, 96.0],
-    [4.5, 113.5],
-    [18.0, 104.0],
-  ] as [number, number][]) {
-    const pt = new THREE.PointLight(0xffcf88, 16, 36, 1.35);
-    pt.position.set(lt, 5.2, -ls);
+  // Bright recessed round ceiling LED downlights on BOTH Ground Floor (y=4.93) & 1st Floor (y=9.88)
+  const dlDiscGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.05, 10);
+  const dlTrimGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.04, 10);
+  const dlCoords: [number, number, number][] = [];
+  for (const sz of [40, 48, 56, 64, 72, 80]) {
+    for (const tx of [-11.5, -4.5, 2.5, 9.5, 16.5]) {
+      dlCoords.push([tx, f1SlabBotY - 0.01, -sz]);
+      dlCoords.push([tx, roofBotY - 0.06, -sz]);
+    }
+    if (sz >= 62 || sz <= 39) {
+      dlCoords.push([-17.2, f1SlabBotY - 0.01, -sz]);
+      dlCoords.push([22.0, f1SlabBotY - 0.01, -sz]);
+    }
+    dlCoords.push([-17.2, roofBotY - 0.06, -sz]);
+    dlCoords.push([22.0, roofBotY - 0.06, -sz]);
+  }
+  const dlTrimInst = new THREE.InstancedMesh(dlTrimGeo, m.darkMetal, dlCoords.length);
+  const dlDiscInst = new THREE.InstancedMesh(dlDiscGeo, m.fluorescent, dlCoords.length);
+  const dlDummy = new THREE.Object3D();
+  for (let i = 0; i < dlCoords.length; i++) {
+    const [dx, dy, dz] = dlCoords[i];
+    dlDummy.position.set(dx, dy, dz);
+    dlDummy.rotation.set(0, 0, 0);
+    dlDummy.updateMatrix();
+    dlTrimInst.setMatrixAt(i, dlDummy.matrix);
+    dlDummy.position.set(dx, dy - 0.02, dz);
+    dlDummy.updateMatrix();
+    dlDiscInst.setMatrixAt(i, dlDummy.matrix);
+  }
+  dlTrimInst.instanceMatrix.needsUpdate = true;
+  dlDiscInst.instanceMatrix.needsUpdate = true;
+  bw.add(dlTrimInst, dlDiscInst);
+
+  // Subtle warm point lights illuminating both Ground & 1st-floor dining halls
+  for (const [lt, ly, ls, intensity] of [
+    [-9.5, 4.3, 62.0, 18],
+    [2.5, 4.3, 47.0, 18],
+    [2.5, 4.3, 76.0, 20],
+    [14.5, 4.3, 62.0, 18],
+    [-8.5, 9.2, 64.0, 14],
+    [2.5, 9.2, 76.0, 16],
+    [13.5, 9.2, 64.0, 14],
+  ] as [number, number, number, number][]) {
+    const pt = new THREE.PointLight(0xffd28e, intensity, 34, 1.35);
+    pt.position.set(lt, ly, -ls);
     bw.add(pt);
   }
 
   // =========================================================================
-  // 1D. 5 FLUSH RECESSED FOOD BAYS AT GROUND LEVEL (s = 123.0)
+  // 2E. REAR SHOP BACKWALL (s = 85.0..86.2), NORTH EXTERIOR FACADE (s = 86.2),
+  //     2 GROUND FLAGSHIPS (NESCAFÉ & CCD) & 5 UPPER FOOD COURT SHOPS
   // =========================================================================
-  const rearFullBack = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.8, oldMessHeight, 1.1), ochreMat);
-  rearFullBack.position.set(bwMidX, oldMessHeight * 0.5, rearZ - 0.5);
+  const rearFullBack = new THREE.Mesh(
+    new THREE.BoxGeometry(bwW + 0.6, roofTopY, 1.2),
+    ochreMat
+  );
+  rearFullBack.position.set(bwMidX, roofTopY * 0.5, rearZ - 0.6); // s = 85.0 .. 86.2
   rearFullBack.receiveShadow = true;
   bw.add(rearFullBack);
 
-  // Rear North Old Mess OSM wing strictly behind s >= 123.0 (never cuts across breezeway or rooftop!)
-  if (oldMess) {
-    const [rearSwX, rearSwZ] = stairToWorld(123.0, -19.2);
-    const [rearSeX, rearSeZ] = stairToWorld(123.0, 28.8);
-    const solidRearVisualPoly: [number, number][] = [
-      [-11.1, -45.4],
-      [16.3, -56.5],
-      [33.9, -62.8],
-      [rearSeX, rearSeZ],
-      [rearSwX, rearSwZ],
-    ];
-    const wallMat = m.sandstone.clone();
-    wallMat.side = THREE.DoubleSide;
-    const rearBlock = createExtrudedPolygonMesh(
-      solidRearVisualPoly,
-      oldMessHeight,
-      wallMat,
-      m.sandstoneLight,
-      {
-        baseY: 0,
-        chajjaMat: m.sandstoneDark,
-        parapetMat: m.sandstoneDark,
-        plinthMat: m.sandstoneDark,
-        plinthHeight: 0.75,
-        floorCount: 3,
-        chajjaOverhang: 0.85,
-        castShadow: true,
-        receiveShadow: true,
-        uvScaleU: 16,
-        uvScaleV: 8,
-        skipWallIndices: new Set([3]),
-      }
-    );
-    group.add(rearBlock);
-
-    // Polygon collider starts strictly behind s >= 122.5!
-    const [coreSwX, coreSwZ] = stairToWorld(122.5, -19.2);
-    const [coreSeX, coreSeZ] = stairToWorld(122.5, 28.8);
-    const solidCorePoly: [number, number][] = [
-      [-11.1, -45.4],
-      [16.3, -56.5],
-      [33.9, -62.8],
-      [coreSeX, coreSeZ],
-      [coreSwX, coreSwZ],
-    ];
-    addPolygonCollider(solidCorePoly, 0, oldMessHeight, 'Old Mess North Core Block');
-
-    // Crowning rooftop Rajasthani chhatri on the rear block (s = 126.0, t = 4.5)
-    buildSmallChhatri(bw, 4.5, oldMessHeight, -126.0, 1.35, m);
-
-    // Grand rooftop-facing South signage perched cleanly above the 2nd-floor fascia (y = 12.85)!
-    const heroSignFrame = new THREE.Mesh(new THREE.BoxGeometry(21.4, 2.3, 0.28), m.darkMetal);
-    heroSignFrame.position.set(4.45, 12.85, rearZ + 0.42);
-    bw.add(heroSignFrame);
-    const heroSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(20.8, 1.98),
-      makeGlowSign(
-        'OLD MESS • FOOD COURT',
-        'GROUND: NESCAFÉ & CCD • 1ST FLOOR: FOOD COURT',
-        '#4a1d0b',
-        '#fff3d6',
-        '#fb923c',
-        1024,
-        160,
-        0.8
-      )
-    );
-    heroSign.position.set(4.45, 12.85, rearZ + 0.58);
-    bw.add(heroSign);
+  // Side cheek walls closing the 3m-deep shop backroom cleanly on West & East (s = 83.2..86.2)
+  for (const side of [-1, 1] as const) {
+    const cx = side < 0 ? bwTMin + 0.25 : bwTMax - 0.25;
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.5, roofTopY, 3.0), ochreMat);
+    cheek.position.set(cx, roofTopY * 0.5, -84.7);
+    bw.add(cheek);
+    addLocalWallSegment(83.2, side < 0 ? bwTMin : bwTMax, 86.0, side < 0 ? bwTMin : bwTMax, 0.35, 0, 10.2, `Old Mess Shop End Wall ${side < 0 ? 'W' : 'E'}`);
   }
 
-  // Horizontal white upper band & gallery windows above the 5 ground-level shop bays
-  const band = new THREE.Mesh(new THREE.BoxGeometry(bwW, 0.32, 1.8), m.whitePlaster);
-  band.position.set(bwMidX, 3.82, rearZ + 0.85);
-  bw.add(band);
+  // Clean North-facing exterior facade at s = 86.2 opening toward Ashoka Pillar Courtyard & LHC!
+  const northFaceZ = -86.22;
+  for (let i = 0; i <= 5; i++) {
+    const px = bwTMin + 0.6 + (i / 5) * (bwW - 1.2);
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.85, roofTopY, 0.32), m.whitePlaster);
+    pil.position.set(px, roofTopY * 0.5, northFaceZ);
+    bw.add(pil);
+    const pilCap = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.44), m.sandstoneDark);
+    pilCap.position.set(px, roofTopY - 0.12, northFaceZ - 0.04);
+    bw.add(pilCap);
+  }
+  const northMidCornice = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.8, 0.28, 0.42), m.sandstoneDark);
+  northMidCornice.position.set(bwMidX, f1FloorY - 0.05, northFaceZ - 0.05);
+  bw.add(northMidCornice);
+  const northTopCornice = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.9, 0.32, 0.48), m.sandstoneDark);
+  northTopCornice.position.set(bwMidX, roofTopY - 0.16, northFaceZ - 0.08);
+  bw.add(northTopCornice);
+  const northPlinth = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.7, 0.58, 0.34), m.sandstoneDark);
+  northPlinth.position.set(bwMidX, 0.29, northFaceZ);
+  bw.add(northPlinth);
+
+  // Articulated Rajasthani cusped-arch blind jali bays on North exterior facade
+  for (const ax of [-14.5, -6.0, 2.5, 11.0, 19.5]) {
+    const gfArch = buildCuspedArchFacade(5.4, 3.85, 3.4, 2.85, 0.2, m.whitePlaster);
+    gfArch.position.set(ax, 0.58, northFaceZ - 0.06);
+    gfArch.rotation.y = Math.PI;
+    bw.add(gfArch);
+    const gfJali = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.9), m.jali);
+    gfJali.position.set(ax, 2.04, northFaceZ - 0.02);
+    gfJali.rotation.y = Math.PI;
+    bw.add(gfJali);
+
+    if (ax <= -6.0 || ax >= 11.0) {
+      const f1Arch = buildCuspedArchFacade(5.4, 3.4, 3.4, 2.45, 0.2, m.whitePlaster);
+      f1Arch.position.set(ax, f1FloorY + 0.45, northFaceZ - 0.06);
+      f1Arch.rotation.y = Math.PI;
+      bw.add(f1Arch);
+      const f1Jali = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.55), m.jali);
+      f1Jali.position.set(ax, f1FloorY + 1.72, northFaceZ - 0.02);
+      f1Jali.rotation.y = Math.PI;
+      bw.add(f1Jali);
+    }
+  }
+
+  // Prominent North-facing fascia sign overlooking Ashoka Pillar Courtyard & LHC
+  const northSignFrame = new THREE.Mesh(new THREE.BoxGeometry(19.2, 2.24, 0.26), m.darkMetal);
+  northSignFrame.position.set(bwMidX, 7.65, northFaceZ - 0.24);
+  bw.add(northSignFrame);
+  const northSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(18.6, 1.94),
+    makeGlowSign(
+      'OLD MESS • FOOD COURT',
+      'GROUND: NESCAFÉ & CCD  •  1ST FLOOR: FOOD COURT  •  ASHOKA COURTYARD',
+      '#4a1d0b',
+      '#fff3d6',
+      '#fb923c',
+      1024,
+      160,
+      0.82
+    )
+  );
+  northSign.position.set(bwMidX, 7.65, northFaceZ - 0.39);
+  northSign.rotation.y = Math.PI;
+  bw.add(northSign);
+
+  // Horizontal crisp white fascia bands above Ground (y=3.82) & 1st-Floor (y=9.02) shops
+  for (const bandY of [3.82, f1FloorY + 3.82]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(bwW, 0.32, 1.8), m.whitePlaster);
+    band.position.set(bwMidX, bandY, rearZ + 0.85);
+    bw.add(band);
+  }
 
   interface MessShopSpec {
     x: number;
@@ -1207,10 +1309,10 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
     bw.add(bay);
   };
 
-  // GROUND FLOOR (y = 0): ONLY 2 flagship shops — NESCAFÉ & CAFÉ COFFEE DAY!
+  // GROUND FLOOR (y = 0): 2 flagship shops — NESCAFÉ (-4.0) & CAFÉ COFFEE DAY (+9.0)
   const groundShopSpecs: MessShopSpec[] = [
     {
-      x: -1.8,
+      x: -4.0,
       title: 'NESCAFÉ',
       subtitle: 'COLD COFFEE • MAGGI • FRAPPÉ',
       bg: '#7f1d1d',
@@ -1219,7 +1321,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0xb91c1c,
     },
     {
-      x: 10.8,
+      x: 9.0,
       title: 'CAFÉ COFFEE DAY',
       subtitle: 'ESPRESSO • CAPPUCCINO • SANDWICHES',
       bg: '#4c1d95',
@@ -1228,23 +1330,35 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0x6d28d9,
     },
   ];
-  for (const px of [-7.5, 4.5, 16.5]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.8, 1.85), ochreMat);
+  for (const px of [-10.2, 2.5, 15.2]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.8, 1.85), ochreMat);
     pil.position.set(px, 1.9, rearZ + 0.85);
     pil.receiveShadow = true;
     bw.add(pil);
-    const pilBase = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.28, 2.0), m.sandstoneLight);
+    const pilBase = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.28, 2.0), m.sandstoneLight);
     pilBase.position.set(px, 0.14, rearZ + 0.85);
     bw.add(pilBase);
+  }
+  // Decorative framed cream plaster panels flanking Nescafé & CCD on GF backwall
+  for (const wx of [-15.1, 20.1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 0.18), m.whitePlaster);
+    panel.position.set(wx, 1.85, rearZ + 0.09);
+    bw.add(panel);
+    const innerJali = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.25), m.jali);
+    innerJali.position.set(wx, 1.56, rearZ + 0.24);
+    bw.add(innerJali);
+    const innerArch = buildCuspedArchFacade(6.4, 2.75, 4.6, 2.15, 0.18, ochreMat);
+    innerArch.position.set(wx, 0.45, rearZ + 0.36);
+    bw.add(innerArch);
   }
   for (const s of groundShopSpecs) {
     buildShopBay(s, 0, 10.2);
   }
 
-  // 1ST FLOOR (y = 6.8): 5 upper food court shops!
+  // 1ST FLOOR (y = 5.2): 5 upper food court shops centered neatly around bwMidX = 2.5!
   const upperShopSpecs: MessShopSpec[] = [
     {
-      x: -12.55,
+      x: -14.5,
       title: 'STATIONERY & XEROX',
       subtitle: 'PRINTS • BINDING • LAB MANUALS',
       bg: '#1e3a8a',
@@ -1253,7 +1367,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0x2563eb,
     },
     {
-      x: -4.05,
+      x: -6.0,
       title: 'CHAAT & MAGGI',
       subtitle: 'PANI PURI • SAMOSA • TADKA',
       bg: '#713f12',
@@ -1262,7 +1376,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0xeab308,
     },
     {
-      x: 4.45,
+      x: 2.5,
       title: 'TEA POST',
       subtitle: 'KULHAD CHAI • BUN MASKA',
       bg: '#4a1d0b',
@@ -1271,7 +1385,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0xd96b27,
     },
     {
-      x: 12.95,
+      x: 11.0,
       title: 'AMUL PARLOUR',
       subtitle: 'SUNDAES • SHAKES • DAIRY',
       bg: '#991b1b',
@@ -1280,7 +1394,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0xe11d48,
     },
     {
-      x: 21.45,
+      x: 19.5,
       title: 'JUICE & SHAKES',
       subtitle: 'FRESH JUICE • MOCKTAILS',
       bg: '#065f46',
@@ -1289,39 +1403,56 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       awningColor: 0x059669,
     },
   ];
-  for (const px of [-16.8, -8.3, 0.2, 8.7, 17.2, 25.7]) {
+  for (const px of [-18.75, -10.25, -1.75, 6.75, 15.25, 23.75]) {
     const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 1.8), ochreMat);
-    pil.position.set(px, 6.8 + 1.9, rearZ + 0.85);
+    pil.position.set(px, f1FloorY + 1.9, rearZ + 0.85);
     bw.add(pil);
   }
   for (const s of upperShopSpecs) {
-    buildShopBay(s, 6.8, 7.3);
+    buildShopBay(s, f1FloorY, 7.3);
   }
 
-  // Solid wall collider sealing rear counter wall across BOTH Ground & 1st floor at s = 121.2!
-  addLocalWallSegment(121.2, bwTMin, 121.2, bwTMax, 0.45, 0, 11.8, 'Old Mess Rear Shop Counter Wall');
+  // Solid colliders sealing the rear counter wall (s = 83.2) & North exterior face (s = 86.0)
+  addLocalWallSegment(83.2, bwTMin, 83.2, bwTMax, 0.45, 0, 10.2, 'Old Mess Rear Shop Counter Wall');
+  addLocalWallSegment(86.0, bwTMin, 86.0, bwTMax, 0.35, 0, 10.2, 'Old Mess North Facade Wall');
 
-  // --- Long Dining Tables (with slim box colliders!) & INSTANCED Red Molded Chairs at y = 0 ---
-  const redChairMat = new THREE.MeshStandardMaterial({ color: 0xc92534, roughness: 0.42, metalness: 0.05 });
+  // =========================================================================
+  // 2F. DINING TABLES & INSTANCED RED MOLDED CHAIRS (GF s=46,63,74; 1F s=66,74)
+  // =========================================================================
+  const redChairMat = new THREE.MeshStandardMaterial({
+    color: 0xc92534,
+    roughness: 0.42,
+    metalness: 0.05,
+  });
   const chairBackGeo = new THREE.BoxGeometry(0.42, 0.42, 0.07);
   const chairSeatGeo = new THREE.BoxGeometry(0.44, 0.06, 0.42);
   const chairLegGeo = new THREE.BoxGeometry(0.045, 0.44, 0.045);
 
   const tablePlacements: [number, number, number][] = [
-    // Ground-floor dining hall row (s = 104, between columns at s=98 & s=110)
-    [104.0, -12.2, 0],
-    [104.0, -5.2, 0],
-    [104.0, 3.0, 0],
-    [104.0, 9.6, 0],
-    // Ground-floor South dining row (s = 87)
-    [87.0, -11.8, 0],
-    [87.0, -4.5, 0],
-    [87.0, 3.2, 0],
-    // 1st-floor upper food court dining tables (y = 6.8)
-    [109.0, -10.0, 6.8],
-    [109.0, -2.0, 6.8],
-    [109.0, 6.0, 6.8],
-    [109.0, 14.0, 6.8],
+    // Ground-floor South row (s = 46, strictly clear of Left/Right stairs!)
+    [46.0, -7.0, 0],
+    [46.0, 0.5, 0],
+    [46.0, 8.0, 0],
+    [46.0, 14.5, 0],
+    // Ground-floor mid row (s = 63, clear of columns at s=56 & s=70)
+    [63.0, -11.0, 0],
+    [63.0, -3.0, 0],
+    [63.0, 5.0, 0],
+    [63.0, 13.0, 0],
+    // Ground-floor North row (s = 74, generous queue space in front of Nescafé & CCD)
+    [74.0, -11.0, 0],
+    [74.0, -3.0, 0],
+    [74.0, 5.0, 0],
+    [74.0, 13.0, 0],
+    // 1st-floor food court rows (y = 5.2, s = 66 & 74)
+    [66.0, -10.5, f1FloorY],
+    [66.0, -2.5, f1FloorY],
+    [66.0, 5.5, f1FloorY],
+    [66.0, 13.5, f1FloorY],
+    [74.0, -10.5, f1FloorY],
+    [74.0, -2.5, f1FloorY],
+    [74.0, 5.5, f1FloorY],
+    [74.0, 13.5, f1FloorY],
   ];
   const chairsPerTable = 6;
   const totalChairs = tablePlacements.length * chairsPerTable;
@@ -1344,9 +1475,16 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       bw.add(leg);
     }
 
-    // Tight 3-cube box collider hugging the rotated table along its local X axis
     for (const dx of [-1.15, 0, 1.15]) {
-      addLocalBoxCollider(ts, ty + 0.44, tx + dx, 0.95, 0.88, 0.95, ty > 1 ? 'Old Mess Upper Dining Table' : 'Old Mess Dining Table');
+      addLocalBoxCollider(
+        ts,
+        ty + 0.44,
+        tx + dx,
+        0.95,
+        0.88,
+        0.95,
+        ty > 1 ? 'Old Mess Upper Dining Table' : 'Old Mess Dining Table'
+      );
     }
 
     for (const side of [-1, 1]) {
@@ -1379,8 +1517,8 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   legInst.instanceMatrix.needsUpdate = true;
   bw.add(legInst, seatInst, backInst);
 
-  // Interactable right in front of ground-level NESCAFÉ / CCD (y = 0)!
-  const [teaX, teaZ] = stairToWorld(118.8, 4.5);
+  // Interactable right in front of Ground-Floor NESCAFÉ / CCD
+  const [teaX, teaZ] = stairToWorld(80.5, 2.5);
   interactables.push({
     id: 'food-chai-boost',
     label: '[E] Grab Nescafé / CCD Coffee',
@@ -1396,6 +1534,491 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       );
     },
   });
+
+  // =========================================================================
+  // 3. ASHOKA PILLAR & MANDALA COURTYARD (s ∈ [86.5, 108.0], t ∈ [-19.5, 24.5])
+  //    Opens cleanly North straight toward LHC!
+  // =========================================================================
+  const plazaS0 = 86.2;
+  const plazaS1 = 108.0;
+  const plazaDepth = plazaS1 - plazaS0; // 21.8m
+  const plazaMidZ = -(plazaS0 + plazaS1) * 0.5; // -97.1m
+  const pillarS = 96.5;
+  const pillarT = 2.5;
+  const pillarZ = -pillarS;
+
+  // Open patterned stone courtyard floor flush at y = 0.02
+  const plazaFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(bwW + 0.4, 0.06, plazaDepth + 0.2),
+    m.paver
+  );
+  plazaFloor.position.set(bwMidX, -0.01, plazaMidZ);
+  plazaFloor.receiveShadow = true;
+  bw.add(plazaFloor);
+
+  // Inlaid cream-sandstone & terracotta geometric paving bands radiating from Ashoka Pillar
+  const nsWalk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.03, plazaDepth), m.sandstoneLight);
+  nsWalk.position.set(pillarT, 0.015, plazaMidZ); // top y = 0.030 (zero z-fight with ewWalk!)
+  nsWalk.receiveShadow = true;
+  bw.add(nsWalk);
+  const ewWalk = new THREE.Mesh(new THREE.BoxGeometry(bwW - 6.0, 0.03, 4.4), m.sandstoneLight);
+  ewWalk.position.set(pillarT, 0.013, pillarZ); // top y = 0.028
+  ewWalk.receiveShadow = true;
+  bw.add(ewWalk);
+  const plazaRingOuter = new THREE.Mesh(
+    new THREE.RingGeometry(3.4, 4.4, 36),
+    m.sandstoneDark
+  );
+  plazaRingOuter.rotation.x = -Math.PI / 2;
+  plazaRingOuter.position.set(pillarT, 0.032, pillarZ);
+  bw.add(plazaRingOuter);
+  const plazaRingInner = new THREE.Mesh(
+    new THREE.RingGeometry(2.72, 3.38, 36),
+    m.sandstoneLight
+  );
+  plazaRingInner.rotation.x = -Math.PI / 2;
+  plazaRingInner.position.set(pillarT, 0.031, pillarZ);
+  bw.add(plazaRingInner);
+
+  // --- Iconic Ashoka Lion Capital Pillar centered at (s = 96.5, t = 2.5) ---
+  const pillarGroup = new THREE.Group();
+  pillarGroup.name = 'ashoka_lion_pillar';
+  pillarGroup.position.set(pillarT, 0, pillarZ);
+
+  // 2-tier circular dark red-granite stepped plinth
+  const plinthTier1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.75, 2.82, 0.28, 32),
+    redGraniteMat
+  );
+  plinthTier1.position.y = 0.14;
+  plinthTier1.receiveShadow = true;
+  pillarGroup.add(plinthTier1);
+  const plinthEdge1 = new THREE.Mesh(
+    new THREE.TorusGeometry(2.75, 0.03, 6, 36),
+    m.sandstoneLight
+  );
+  plinthEdge1.rotation.x = Math.PI / 2;
+  plinthEdge1.position.y = 0.27;
+  pillarGroup.add(plinthEdge1);
+
+  const plinthTier2 = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.2, 2.26, 0.3, 32),
+    redGraniteMat
+  );
+  plinthTier2.position.y = 0.43; // top strictly at y = 0.58
+  plinthTier2.receiveShadow = true;
+  pillarGroup.add(plinthTier2);
+  const plinthEdge2 = new THREE.Mesh(
+    new THREE.TorusGeometry(2.2, 0.028, 6, 36),
+    m.sandstoneLight
+  );
+  plinthEdge2.rotation.x = Math.PI / 2;
+  plinthEdge2.position.y = 0.57;
+  pillarGroup.add(plinthEdge2);
+
+  // Brass collar lotus footing
+  const shaftCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.76, 1.05, 0.24, 24),
+    redGraniteMat
+  );
+  shaftCollar.position.y = 0.7;
+  pillarGroup.add(shaftCollar);
+
+  // 8 slim brass stanchion posts (h = 0.95m) ringing the plinth + sagging brass barrier ropes
+  const stanchionR = 2.58;
+  const stanchionPts: THREE.Vector3[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const sx = Math.cos(a) * stanchionR;
+    const sz = Math.sin(a) * stanchionR;
+    const sBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.08, 12), brassMat);
+    sBase.position.set(sx, 0.32, sz);
+    pillarGroup.add(sBase);
+    const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.95, 10), brassMat);
+    sPost.position.set(sx, 0.28 + 0.475, sz);
+    pillarGroup.add(sPost);
+    const sOrb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), brassMat);
+    sOrb.position.set(sx, 1.25, sz);
+    pillarGroup.add(sOrb);
+    stanchionPts.push(new THREE.Vector3(sx, 1.15, sz));
+  }
+  for (let i = 0; i < 8; i++) {
+    const pA = stanchionPts[i];
+    const pB = stanchionPts[(i + 1) % 8];
+    const mid = new THREE.Vector3().lerpVectors(pA, pB, 0.5);
+    mid.y -= 0.18;
+    const ropeCurve = new THREE.CatmullRomCurve3([pA, mid, pB]);
+    const rope = new THREE.Mesh(new THREE.TubeGeometry(ropeCurve, 10, 0.018, 5, false), brassMat);
+    pillarGroup.add(rope);
+  }
+
+  // Heritage brass plaque angled toward South entrance (facing Old Mess)
+  const plaquePost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 0.12), redGraniteMat);
+  plaquePost.position.set(0, 0.39, 3.02);
+  pillarGroup.add(plaquePost);
+  const plaqueFace = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.48, 0.06),
+    makeGlowSign('ASHOKA STAMBHA', 'MANIPAL UNIVERSITY JAIPUR', '#3d1614', '#f7dfb0', '#d4a43b', 512, 256, 0.14)
+  );
+  plaqueFace.position.set(0, 0.84, 3.08);
+  plaqueFace.rotation.x = -0.52;
+  pillarGroup.add(plaqueFace);
+
+  // Tall smoothly tapered polished pink-cream sandstone shaft (rb=0.62, rt=0.44, h=11.2m)
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.44, 0.62, 11.2, 28),
+    pinkSandstoneMat
+  );
+  shaft.position.y = 0.58 + 5.6; // base 0.58, top 11.78
+  shaft.castShadow = true;
+  shaft.receiveShadow = true;
+  pillarGroup.add(shaft);
+
+  // Astragal necking torus bead
+  const astragal = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.055, 8, 24), lionStoneMat);
+  astragal.rotation.x = Math.PI / 2;
+  astragal.position.y = 11.78;
+  pillarGroup.add(astragal);
+
+  // Sculpted inverted lotus bell capital (y = 11.78 .. 12.44), wound bottom-to-top for outward normals
+  const bellProfile = [
+    new THREE.Vector2(0.72, 0.0),
+    new THREE.Vector2(0.79, 0.02),
+    new THREE.Vector2(0.75, 0.14),
+    new THREE.Vector2(0.62, 0.36),
+    new THREE.Vector2(0.5, 0.54),
+    new THREE.Vector2(0.44, 0.64),
+  ];
+  const bellGeo = new THREE.LatheGeometry(bellProfile, 24);
+  const bellMesh = new THREE.Mesh(bellGeo, lionStoneMat);
+  bellMesh.position.y = 11.78;
+  pillarGroup.add(bellMesh);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), lionStoneMat);
+    petal.scale.set(0.75, 2.3, 0.55);
+    petal.position.set(Math.cos(a) * 0.63, 12.06, Math.sin(a) * 0.63);
+    petal.rotation.y = -a + Math.PI * 0.5;
+    petal.rotation.x = -0.35;
+    pillarGroup.add(petal);
+  }
+
+  // Circular abacus drum with 4 gold Ashoka Chakra wheel medallions (y = 12.42 .. 12.72)
+  const abacus = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.76, 0.78, 0.3, 28),
+    lionStoneMat
+  );
+  abacus.position.y = 12.57;
+  pillarGroup.add(abacus);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const chakra = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 16), brassMat);
+    chakra.position.set(Math.sin(a) * 0.78, 12.57, Math.cos(a) * 0.78);
+    chakra.rotation.y = a;
+    pillarGroup.add(chakra);
+  }
+
+  // 4 stylized cream-gold standing lions facing N/S/E/W (y = 12.72 .. 13.70)
+  for (let i = 0; i < 4; i++) {
+    const lion = new THREE.Group();
+    lion.rotation.y = (i / 4) * Math.PI * 2;
+    lion.position.set(0, 12.72, 0);
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.52, 10), lionStoneMat);
+    torso.position.set(0, 0.36, 0.25);
+    torso.rotation.x = 0.22;
+    lion.add(torso);
+
+    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), lionStoneMat);
+    haunch.position.set(0, 0.2, 0.14);
+    lion.add(haunch);
+
+    const mane = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), lionStoneMat);
+    mane.scale.set(1.06, 1.18, 0.96);
+    mane.position.set(0, 0.62, 0.3);
+    lion.add(mane);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lionStoneMat);
+    head.position.set(0, 0.71, 0.41);
+    lion.add(head);
+
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.12), lionStoneMat);
+    muzzle.position.set(0, 0.67, 0.53);
+    lion.add(muzzle);
+
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.44, 8), lionStoneMat);
+      leg.position.set(side * 0.11, 0.22, 0.42);
+      lion.add(leg);
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 6), lionStoneMat);
+      paw.scale.set(1.0, 0.65, 1.35);
+      paw.position.set(side * 0.11, 0.03, 0.45);
+      lion.add(paw);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), lionStoneMat);
+      ear.position.set(side * 0.13, 0.84, 0.36);
+      lion.add(ear);
+    }
+
+    pillarGroup.add(lion);
+  }
+  // Subtle crowning Dharma Chakra finial silhouette above the 4 lions
+  const apexWheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 8, 20), brassMat);
+  apexWheel.position.y = 13.78;
+  pillarGroup.add(apexWheel);
+
+  bw.add(pillarGroup);
+  addLocalBoxCollider(pillarS, 2.2, pillarT, 5.1, 4.4, 5.1, 'Ashoka Pillar Plinth');
+
+  // Helper: white lotus square capital crowning Courtyard pilasters
+  const addLotusSquareCapital = (px: number, topY: number, pz: number) => {
+    const capGroup = new THREE.Group();
+    capGroup.position.set(px, topY, pz);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.76), m.sandstoneDark);
+    neck.position.y = 0.06;
+    capGroup.add(neck);
+    const petalTier = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 0.28, 4), m.whitePlaster);
+    petalTier.rotation.y = Math.PI * 0.25;
+    petalTier.position.y = 0.26;
+    capGroup.add(petalTier);
+    const abacusPlate = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.14, 1.12), m.whitePlaster);
+    abacusPlate.position.y = 0.46;
+    capGroup.add(abacusPlate);
+    const capTrim = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.07, 1.2), m.sandstoneDark);
+    capTrim.position.y = 0.56;
+    capGroup.add(capTrim);
+    bw.add(capGroup);
+  };
+
+  // --- Courtyard Mandala Mural Wall along West flank (t = -16.5, s ∈ [86.5, 99.0]) ---
+  const mWallS0 = 86.5;
+  const mWallS1 = 99.0;
+  const mWallLen = mWallS1 - mWallS0; // 12.5m
+  const mWallMidZ = -(mWallS0 + mWallS1) * 0.5;
+  const mWallX = -16.5;
+
+  const muralPlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.84, 0.36, mWallLen + 0.6),
+    m.sandstoneDark
+  );
+  muralPlinth.position.set(mWallX, 0.18, mWallMidZ);
+  bw.add(muralPlinth);
+
+  const muralBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 4.6, mWallLen),
+    m.whitePlaster
+  );
+  muralBody.position.set(mWallX, 2.66, mWallMidZ);
+  muralBody.receiveShadow = true;
+  bw.add(muralBody);
+
+  // Crisp golden-maroon-teal mandala mural facing East (+t) toward Ashoka Pillar
+  const muralPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(12.0, 4.4),
+    mandalaWallMat
+  );
+  muralPanel.position.set(mWallX + 0.3, 2.66, mWallMidZ);
+  muralPanel.rotation.y = Math.PI / 2;
+  bw.add(muralPanel);
+
+  // Terracotta cornice cap & decorative rear band on back of mural wall
+  const muralCornice = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.24, mWallLen + 0.6),
+    m.sandstoneDark
+  );
+  muralCornice.position.set(mWallX, 5.06, mWallMidZ);
+  bw.add(muralCornice);
+  const muralBackBand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.26, mWallLen),
+    ochreMat
+  );
+  muralBackBand.position.set(mWallX - 0.14, 2.6, mWallMidZ);
+  bw.add(muralBackBand);
+
+  // Ochre pilasters with white lotus square capitals framing the Mandala Wall
+  for (let i = 0; i < 4; i++) {
+    const ps = mWallS0 + (i / 3) * mWallLen;
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.76, 4.86, 0.68), ochreMat);
+    pil.position.set(mWallX, 2.43, -ps);
+    bw.add(pil);
+    addLotusSquareCapital(mWallX, 4.86, -ps);
+  }
+  addLocalWallSegment(mWallS0, mWallX, mWallS1, mWallX, 0.38, 0, 5.2, 'Ashoka Courtyard Mandala Wall');
+
+  // --- 4 Scalloped Mustard-and-White Jaali Arch Screens along East flank (t = +20.0) ---
+  const jaliX = 20.0;
+  const jaliCentersS = [89.0, 93.4, 97.8, 102.2];
+  const jaliTotalLen = 17.6; // covers s ∈ [86.8, 104.4]
+  const jaliMidZ = -95.6;
+
+  const jaliCurb = new THREE.Mesh(
+    new THREE.BoxGeometry(0.84, 0.32, jaliTotalLen + 0.5),
+    m.sandstoneLight
+  );
+  jaliCurb.position.set(jaliX, 0.16, jaliMidZ);
+  jaliCurb.receiveShadow = true;
+  bw.add(jaliCurb);
+
+  for (const js of jaliCentersS) {
+    // Mustard scalloped outer arch surround
+    const outerArch = buildCuspedArchFacade(4.15, 4.0, 2.7, 3.0, 0.36, ochreMat);
+    outerArch.position.set(jaliX, 0.32, -js);
+    outerArch.rotation.y = -Math.PI / 2;
+    bw.add(outerArch);
+
+    // Crisp white inner cusped arch moulding rim
+    const innerArch = buildCuspedArchFacade(3.15, 3.45, 2.52, 2.86, 0.44, m.whitePlaster);
+    innerArch.position.set(jaliX, 0.32, -js);
+    innerArch.rotation.y = -Math.PI / 2;
+    bw.add(innerArch);
+
+    // Pierced geometric white Rajasthani Jaali screen letting light filter through!
+    const lattice = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 2.96), jaliScreenMat);
+    lattice.position.set(jaliX, 1.82, -js);
+    lattice.rotation.y = -Math.PI / 2;
+    bw.add(lattice);
+
+    // Cream coping cornice capping each arch screen
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.18, 4.35), m.whitePlaster);
+    cap.position.set(jaliX, 4.41, -js);
+    bw.add(cap);
+  }
+  // 5 ochre pilasters w/ white lotus square capitals between & flanking the 4 arch screens
+  for (const ps of [86.8, 91.2, 95.6, 100.0, 104.4]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.66, 4.24, 0.56), ochreMat);
+    pil.position.set(jaliX, 2.12, -ps);
+    bw.add(pil);
+    addLotusSquareCapital(jaliX, 4.24, -ps);
+  }
+  addLocalWallSegment(86.8, jaliX, 104.4, jaliX, 0.34, 0, 4.6, 'Courtyard Jaali Arch Screen');
+
+  // --- 4 Wooden Campus Benches w/ cream concrete legs facing inward toward Ashoka Pillar ---
+  const benchPlacements: [number, number][] = [
+    [90.0, -6.5],
+    [90.0, 11.5],
+    [103.0, -6.5],
+    [103.0, 11.5],
+  ];
+  for (const [bs, bt] of benchPlacements) {
+    const bz = -bs;
+    const bench = new THREE.Group();
+    bench.position.set(bt, 0, bz);
+    bench.rotation.y = Math.atan2(pillarT - bt, pillarZ - bz);
+
+    for (const lx of [-0.78, 0, 0.78]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.56), m.sandstoneLight);
+      leg.position.set(lx, 0.22, 0);
+      bench.add(leg);
+    }
+    for (let p = 0; p < 4; p++) {
+      const seatSlat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.055, 0.11), m.wood);
+      seatSlat.position.set(0, 0.47, -0.21 + p * 0.14);
+      bench.add(seatSlat);
+    }
+    for (const bx of [-0.76, 0.76]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.08), m.sandstoneLight);
+      arm.position.set(bx, 0.68, -0.26);
+      arm.rotation.x = -0.18;
+      bench.add(arm);
+    }
+    for (let p = 0; p < 2; p++) {
+      const backSlat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.05), m.wood);
+      backSlat.position.set(0, 0.68 + p * 0.19, -0.27 - p * 0.035);
+      backSlat.rotation.x = -0.18;
+      bench.add(backSlat);
+    }
+    bw.add(bench);
+    addLocalBoxCollider(bs, 0.48, bt, 1.5, 0.96, 1.5, 'Courtyard Campus Bench');
+  }
+
+  // --- Low Bougainvillea Flowerbed Planters framing the Ashoka Pillar plaza ---
+  const planterSpecs: { s: number; t: number; w: number; d: number }[] = [
+    { s: 89.2, t: -12.6, w: 3.4, d: 1.3 },
+    { s: 103.8, t: -12.6, w: 3.4, d: 1.3 },
+    { s: 89.2, t: 15.8, w: 3.4, d: 1.3 },
+    { s: 103.8, t: 15.8, w: 3.4, d: 1.3 },
+    { s: 87.8, t: -2.2, w: 2.8, d: 1.2 },
+    { s: 87.8, t: 7.2, w: 2.8, d: 1.2 },
+  ];
+  const shrubGeo = new THREE.IcosahedronGeometry(0.32, 0);
+  const bloomGeo = new THREE.IcosahedronGeometry(0.18, 0);
+  const shrubCount = planterSpecs.length * 10;
+  const bloomCount = planterSpecs.length * 14;
+  const shrubInst = new THREE.InstancedMesh(shrubGeo, m.foliage, shrubCount);
+  const bloomInst = new THREE.InstancedMesh(bloomGeo, m.bougainvillea, bloomCount);
+  let sIdx = 0;
+  let bIdx = 0;
+
+  for (let pi = 0; pi < planterSpecs.length; pi++) {
+    const p = planterSpecs[pi];
+    const pz = -p.s;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.42, p.d), m.sandstoneLight);
+    box.position.set(p.t, 0.21, pz);
+    box.receiveShadow = true;
+    bw.add(box);
+    const coping = new THREE.Mesh(
+      new THREE.BoxGeometry(p.w + 0.14, 0.08, p.d + 0.14),
+      m.sandstoneDark
+    );
+    coping.position.set(p.t, 0.44, pz);
+    bw.add(coping);
+    const soil = new THREE.Mesh(
+      new THREE.BoxGeometry(p.w - 0.24, 0.08, p.d - 0.24),
+      soilMat
+    );
+    soil.position.set(p.t, 0.42, pz);
+    bw.add(soil);
+    addLocalBoxCollider(p.s, 0.42, p.t, p.w * 0.72, 0.84, p.d * 0.9, 'Courtyard Bougainvillea Planter');
+
+    for (let i = 0; i < 10; i++) {
+      const f = i / 9;
+      const ox = (f - 0.5) * (p.w - 0.7);
+      const oz = Math.sin(pi * 3.1 + i * 2.3) * (p.d * 0.24);
+      const sc = 0.8 + ((i * 37 + pi * 13) % 5) * 0.11;
+      dummy.position.set(p.t + ox, 0.62 + (i % 2) * 0.08, pz + oz);
+      dummy.rotation.set(i * 0.7, pi * 1.1 + i, 0.2);
+      dummy.scale.set(sc, sc * 0.82, sc);
+      dummy.updateMatrix();
+      shrubInst.setMatrixAt(sIdx++, dummy.matrix);
+    }
+    for (let i = 0; i < 14; i++) {
+      const f = i / 13;
+      const ox = (f - 0.5) * (p.w - 0.55);
+      const oz = Math.cos(pi * 2.4 + i * 1.9) * (p.d * 0.3);
+      const sc = 0.72 + ((i * 19 + pi * 7) % 4) * 0.16;
+      dummy.position.set(p.t + ox, 0.82 + (i % 3) * 0.09, pz + oz);
+      dummy.rotation.set(i * 0.5, i * 1.3, 0.3);
+      dummy.scale.set(sc, sc * 0.78, sc);
+      dummy.updateMatrix();
+      bloomInst.setMatrixAt(bIdx++, dummy.matrix);
+    }
+  }
+  dummy.scale.set(1, 1, 1);
+  shrubInst.instanceMatrix.needsUpdate = true;
+  bloomInst.instanceMatrix.needsUpdate = true;
+  bw.add(shrubInst, bloomInst);
+
+  // 4 Heritage courtyard lamp posts framing the outer corners of Ashoka Plaza
+  for (const [ls, lt] of [
+    [88.0, -9.5],
+    [105.5, -9.5],
+    [88.0, 15.0],
+    [105.5, 15.0],
+  ] as [number, number][]) {
+    const lz = -ls;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.42, 10), m.darkMetal);
+    base.position.set(lt, 0.21, lz);
+    bw.add(base);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 8), m.darkMetal);
+    pole.position.set(lt, 2.2, lz);
+    bw.add(pole);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), m.lampBulb);
+    globe.position.set(lt, 4.18, lz);
+    bw.add(globe);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.18, 10), m.darkMetal);
+    cap.position.set(lt, 4.4, lz);
+    bw.add(cap);
+    addLocalBoxCollider(ls, 1.5, lt, 0.44, 3.0, 0.44, 'Courtyard Heritage Lamp');
+  }
 }
 
 // =============================================================================
