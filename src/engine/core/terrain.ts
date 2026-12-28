@@ -438,8 +438,17 @@ export function getGroundInfo(x: number, z: number, currentY = 0): GroundInfo {
     }
     return { y: STAIRS_TOP_Y, surface: 'stone' };
   }
-  // Ground-Level Old Mess Breezeway & Food Court (s in (78, 126], t in [-19.5, 28]) — separate from Grand Staircase roof
-  if (st.s > 78.0 && st.s <= 126.0 && st.t >= -19.5 && st.t <= 28.0 && currentY < 4.5) {
+  // Two-Story Old Mess: Walkable Left & Right Internal Stairs (s∈[86,102], y=0->6.8) + Ground (y=0) & 1st Floor (y=6.8)
+  if (st.s > 78.0 && st.s <= 126.0 && st.t >= -19.5 && st.t <= 28.0) {
+    const onLeftStair = st.t >= -17.4 && st.t <= -14.2;
+    const onRightStair = st.t >= 23.2 && st.t <= 26.4;
+    if (st.s >= 86.0 && st.s <= 102.0 && (onLeftStair || onRightStair)) {
+      const f = Math.max(0, Math.min(1, (st.s - 86.0) / 16.0));
+      return { y: 6.8 * f, surface: 'stone' };
+    }
+    if (currentY >= 4.2) {
+      return { y: 6.8, surface: 'marble' };
+    }
     return { y: 0, surface: 'marble' };
   }
 
@@ -549,6 +558,9 @@ export function getZoneName(x: number, y: number, z: number): string {
   const st = projectOnStairs(x, z);
   if (st.s > STAIRS_LEN && st.s <= 78.0 && st.t >= -20.5 && st.t <= 24.5 && y > 3.5) {
     return 'Grand Staircase Rooftop Terrace';
+  }
+  if (st.s > 78.0 && st.s <= 126.0 && st.t >= -19.5 && st.t <= 28.0) {
+    return y >= 4.5 ? 'Old Mess — 1st Floor Food Court' : 'Old Mess — Ground (Nescafé & CCD)';
   }
   if (Math.abs(st.t) <= 24 && st.s >= -6 && st.s <= STAIRS_LEN + 4) {
     return 'The Grand Staircase';

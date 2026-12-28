@@ -759,31 +759,15 @@ function buildRealBuildings(
         front.position.set(frame.originX, 0, frame.originZ);
         front.rotation.y = frame.yaw;
 
-        // Flanking ground-floor terracotta-and-glass wing walls
-        addMessFrontWingWall(
-          front,
-          -halfLen,
-          -doorHalf,
-          5.4,
-          terracottaOrangeMat,
-          m.sandstoneDark,
-          brightYellowMat,
-          m.darkMetal,
-          gymGlassMat,
-          warmLobbyGlowMat
-        );
-        addMessFrontWingWall(
-          front,
-          doorHalf,
-          halfLen,
-          5.4,
-          terracottaOrangeMat,
-          m.sandstoneDark,
-          brightYellowMat,
-          m.darkMetal,
-          gymGlassMat,
-          warmLobbyGlowMat
-        );
+        // Open-air front colonnade pillars — NO solid wing walls so diners see straight into Blue Spring!
+        for (const px of [-halfLen + 0.6, -12.8, -doorHalf, doorHalf, 12.8, halfLen - 0.6]) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 5.4, 14), terracottaOrangeMat);
+          col.position.set(px, 2.7, 0);
+          front.add(col);
+          const colTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.34, 14), brightYellowMat);
+          colTrim.position.set(px, 0.17, 0);
+          front.add(colTrim);
+        }
 
         // Open doorway transom header (y = 3.85..5.4) + wide-open glass double doors
         const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.16, 1.55, 0.42), terracottaOrangeMat);
@@ -979,31 +963,15 @@ function buildRealBuildings(
         front.position.set(frame.originX, 0, frame.originZ);
         front.rotation.y = frame.yaw;
 
-        // Flanking ground-floor mustard-yellow & white-framed glass wing walls
-        addMessFrontWingWall(
-          front,
-          -halfLen,
-          -doorHalf,
-          5.4,
-          mustardTrimMat,
-          coralPeachMat,
-          m.whitePlaster,
-          m.whitePlaster,
-          doveGlassMat,
-          warmDoveGlowMat
-        );
-        addMessFrontWingWall(
-          front,
-          doorHalf,
-          halfLen,
-          5.4,
-          mustardTrimMat,
-          coralPeachMat,
-          m.whitePlaster,
-          m.whitePlaster,
-          doveGlassMat,
-          warmDoveGlowMat
-        );
+        // Open-air front colonnade pillars — NO solid wing walls so diners see straight into Blue Dove!
+        for (const px of [-halfLen + 0.6, -14.2, -doorHalf, doorHalf, 14.2, halfLen - 0.6]) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 5.4, 14), coralPeachMat);
+          col.position.set(px, 2.7, 0);
+          front.add(col);
+          const colTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.34, 14), mustardTrimMat);
+          colTrim.position.set(px, 0.17, 0);
+          front.add(colTrim);
+        }
 
         // Open doorway transom header + wide-open glass double doors
         const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.16, 1.55, 0.42), mustardTrimMat);
@@ -1430,8 +1398,8 @@ function buildHeroGhsMainGate(parent: THREE.Group): void {
   // Flanking black-and-gold wrought-iron perimeter fence landing cleanly at (-161.27, 144.69) and (-146.33, 174.11)
   // flush with landscape.ts's roadside fence, sealing tightly around biometric station [-15.9, -8.7] and main piers!
   const fenceSpans: [number, number][] = [
-    [-16.5, -15.9],
-    [8.35, 16.5],
+    [-16.5, -8.35],
+    [15.9, 16.5],
   ];
   for (const [lx0, lx1] of fenceSpans) {
     const fLen = lx1 - lx0;
@@ -1466,21 +1434,30 @@ function buildHeroGhsMainGate(parent: THREE.Group): void {
     addWallSegment(wx0, wz0, wx1, wz1, 0.36, 0, 3.6, 'GHS Perimeter Fence');
   }
 
-  // Sloped Amber-Yellow Cantilevered Biometric Flap-Barrier Station FLUSH inside opening [-15.9, -8.7]
-  // Solid masonry jamb walls seal tightly to outer wing fence (-15.9) and left main pier (-8.4) — ZERO bypass gaps!
-  const bioCenterX = -12.3;
-  const bioHalfSpan = 3.6; // exact opening width 7.2m (-15.9 to -8.7)
+  // Sloped Amber-Yellow Cantilevered Biometric Flap-Barrier Station FLUSH on the SUBWAY (North, +X) side [8.7, 15.9]!
+  // Solid masonry jamb walls seal tightly to right main pier (8.4) and outer Subway-side wing fence (15.9) — ZERO bypass gaps!
+  const bioCenterX = 12.3;
+  const bioHalfSpan = 3.6; // exact opening width 7.2m (8.7 to 15.9)
   const bioStation = new THREE.Group();
   bioStation.position.set(bioCenterX, 0, 0);
 
-  // Subtle dark slate pedestrian threshold apron flush at ground level
-  const apron = new THREE.Mesh(
-    new THREE.BoxGeometry(bioHalfSpan * 2, 0.04, 3.8),
+  // Subtle elevated slate pedestrian threshold terrace + double entry steps on both faces
+  const bioLanding = new THREE.Mesh(
+    new THREE.BoxGeometry(bioHalfSpan * 2, 0.24, 3.6),
     new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.85 })
   );
-  apron.position.set(0, 0.02, 0);
-  apron.receiveShadow = true;
-  bioStation.add(apron);
+  bioLanding.position.set(0, 0.12, 0);
+  bioLanding.receiveShadow = true;
+  bioStation.add(bioLanding);
+  for (const s of [-1, 1] as const) {
+    const stepA = new THREE.Mesh(new THREE.BoxGeometry(bioHalfSpan * 2 - 0.3, 0.12, 0.65), m.sandstoneLight);
+    stepA.position.set(0, 0.06, s * 2.15);
+    stepA.receiveShadow = true;
+    const stepB = new THREE.Mesh(new THREE.BoxGeometry(bioHalfSpan * 2 - 0.3, 0.12, 0.55), m.sandstoneDark);
+    stepB.position.set(0, 0.18, s * 1.92);
+    stepB.receiveShadow = true;
+    bioStation.add(stepA, stepB);
+  }
 
   // Solid ochre masonry jamb return walls sealing both sides tightly across full canopy depth
   for (const side of [-1, 1] as const) {

@@ -2244,7 +2244,10 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     const bz = -Math.sin(a1) * 19.95;
     const [w0x, w0z] = localToWorldXZ(amphiX, amphiZ, amphiYaw, ax, az);
     const [w1x, w1z] = localToWorldXZ(amphiX, amphiZ, amphiYaw, bx, bz);
-    addWallSegment(w0x, w0z, w1x, w1z, 0.72, 0, 3.85, `amphi_planter_${pi}`);
+    // Leave outer left & right entry bays open (pi=0 and pi=planterSegs-1) so students walk in from AB2 sides!
+    if (pi > 0 && pi < planterSegs - 1) {
+      addWallSegment(w0x, w0z, w1x, w1z, 0.72, 0, 3.85, `amphi_planter_${pi}`);
+    }
 
     // Brushed metal safety rail perched cleanly on the inner coping face
     const rx0 = Math.cos(a0) * 19.28;
@@ -2649,7 +2652,8 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   g2PedArch.position.set(0, 3.4, 0);
   g2.add(g2PedArch);
 
-  // Biometric face-scan pedestrian lanes inside Gate 2 center arch (matching GHS biometric style, open walk-through!)
+  // Biometric face-scan pedestrian lanes moved to the NORTH CORNER shoulder (local x = -15.4..-12.6? Clear of [-11.7,-5.1] lane!)
+  // Leaving the center arch completely open and matching MUJ's real corner biometric gate!
   const scanGlowGreen = new THREE.MeshStandardMaterial({
     color: 0x10b981,
     emissive: new THREE.Color(0x059669),
@@ -2660,46 +2664,57 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     emissive: new THREE.Color(0x0284c7),
     emissiveIntensity: 0.85,
   });
-  addBox(g2, 5.2, 0.22, 2.2, yellowBarricadeMat, 0, 3.35, 0);
-  for (const sx of [-2.15, 0, 2.15]) {
-    addBox(g2, 0.22, 1.08, 1.15, m.darkMetal, sx, 0.54, 0);
-    addBox(g2, 0.24, 0.08, 0.95, scanGlowBlue, sx, 1.09, 0);
-    addCyl(g2, 0.03, 0.03, 0.42, 6, m.darkMetal, sx, 1.3, 0.28);
-    addBox(g2, 0.24, 0.28, 0.08, m.darkMetal, sx, 1.56, 0.28);
-    addBox(g2, 0.18, 0.2, 0.02, scanGlowGreen, sx, 1.56, 0.33);
-    const [pwx0, pwz0] = localToWorldXZ(gate2X, gate2Z, gate2RotY, sx, -0.58);
-    const [pwx1, pwz1] = localToWorldXZ(gate2X, gate2Z, gate2RotY, sx, 0.58);
-    addWallSegment(pwx0, pwz0, pwx1, pwz1, 0.14, 0, 1.25, `gate2_scanner_${sx}`);
+  const cornerBio = new THREE.Group();
+  cornerBio.position.set(-16.0, 0, 0);
+  // Sloped amber-yellow cantilevered corner canopy matching GHS biometric style
+  const bioCanopy = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.24, 3.2), yellowBarricadeMat);
+  bioCanopy.position.set(0, 3.35, 0);
+  bioCanopy.rotation.x = 0.08;
+  cornerBio.add(bioCanopy);
+  for (const cx of [-2.25, 2.25]) {
+    for (const cz of [-1.25, 1.25]) {
+      addCyl(cornerBio, 0.06, 0.07, 3.32, 6, m.darkMetal, cx, 1.66, cz);
+    }
   }
-  // Compact biometric header label on Gate 2 portal (both sides)
+  for (const sx of [-1.85, 0, 1.85]) {
+    addBox(cornerBio, 0.2, 1.04, 1.05, m.darkMetal, sx, 0.52, 0);
+    addBox(cornerBio, 0.22, 0.08, 0.86, scanGlowBlue, sx, 1.06, 0);
+    addCyl(cornerBio, 0.028, 0.028, 0.4, 6, m.darkMetal, sx, 1.28, 0.26);
+    addBox(cornerBio, 0.22, 0.26, 0.07, m.darkMetal, sx, 1.52, 0.26);
+    addBox(cornerBio, 0.16, 0.18, 0.02, scanGlowGreen, sx, 1.52, 0.3);
+    const [pwx0, pwz0] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -16.0 + sx, -0.52);
+    const [pwx1, pwz1] = localToWorldXZ(gate2X, gate2Z, gate2RotY, -16.0 + sx, 0.52);
+    addWallSegment(pwx0, pwz0, pwx1, pwz1, 0.12, 0, 1.25, `gate2_corner_scanner_${sx}`);
+  }
   buildSignBoard(
-    g2,
+    cornerBio,
     'BIOMETRIC ENTRY',
-    'FACE SCAN • OPEN LANES',
+    'FACE SCAN • CORNER GATE',
     0,
-    3.52,
-    1.18,
+    3.62,
+    1.52,
     4.6,
-    0.66,
+    0.64,
     0,
     { bg: '#1d4ed8', fg: '#ffffff', accent: '#facc15', border: true },
     m,
     0.55
   );
   buildSignBoard(
-    g2,
+    cornerBio,
     'BIOMETRIC ENTRY',
-    'FACE SCAN • OPEN LANES',
+    'FACE SCAN • CORNER GATE',
     0,
-    3.52,
-    -1.18,
+    3.62,
+    -1.52,
     4.6,
-    0.66,
+    0.64,
     Math.PI,
     { bg: '#1d4ed8', fg: '#ffffff', accent: '#facc15', border: true },
     m,
     0.55
   );
+  g2.add(cornerBio);
 
   // Crisp white masonry header reading "MANIPAL UNIVERSITY JAIPUR" spanning cleanly between inner pillars
   addBox(g2, 8.2, 2.1, 2.85, m.whitePlaster, 0, 8.45, 0, true, true);

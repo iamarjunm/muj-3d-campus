@@ -873,19 +873,78 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   serviceStrip.receiveShadow = true;
   bw.add(serviceStrip);
 
-  // Clean single-slab High Ochre Roof Canopy (y = 6.2..6.8) — open-air colonnade pavilion with NO side walls!
-  const canopySlab = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.4, 0.6, bwDepth + 0.4), ochreMat);
-  canopySlab.position.set(bwMidX, 6.5, bwMidZ);
-  canopySlab.castShadow = true;
-  canopySlab.receiveShadow = true;
-  bw.add(canopySlab);
-  // Subtle perimeter fascia trim rimming the open-air y = 6.8 canopy
+  // 4-part Walkable 1st-Floor Deck (y = 6.2..6.8) with EXACT open stairwell cutouts on Left & Right!
+  // Left stairwell cutout: s ∈ [86, 102], t ∈ [-17.4, -14.2]
+  // Right stairwell cutout: s ∈ [86, 102], t ∈ [23.2, 26.4]
+  const f1Slabs: { x: number; w: number; z: number; d: number }[] = [
+    { x: 4.5, w: 37.4, z: -101.1, d: 46.2 },    // Center deck: t ∈ [-14.2, 23.2], s ∈ [78, 124.2]
+    { x: -16.7, w: 5.0, z: -113.1, d: 22.2 },   // North landing L: t ∈ [-19.2, -14.2], s ∈ [102, 124.2]
+    { x: 25.7, w: 5.0, z: -113.1, d: 22.2 },    // North landing R: t ∈ [23.2, 28.2], s ∈ [102, 124.2]
+    { x: -16.7, w: 5.0, z: -82.0, d: 8.0 },     // South apron L: t ∈ [-19.2, -14.2], s ∈ [78, 86]
+    { x: 25.7, w: 5.0, z: -82.0, d: 8.0 },      // South apron R: t ∈ [23.2, 28.2], s ∈ [78, 86]
+    { x: -18.3, w: 1.8, z: -94.0, d: 16.0 },    // Outer strip L: t ∈ [-19.2, -17.4], s ∈ [86, 102]
+    { x: 27.3, w: 1.8, z: -94.0, d: 16.0 },     // Outer strip R: t ∈ [26.4, 28.2], s ∈ [86, 102]
+  ];
+  for (const sl of f1Slabs) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(sl.w, 0.6, sl.d), ochreMat);
+    slab.position.set(sl.x, 6.5, sl.z);
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    bw.add(slab);
+  }
+  // Subtle perimeter fascia trim rimming the y = 6.8 canopy
   const rimW = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, bwDepth + 0.4), m.sandstoneDark);
   rimW.position.set(-19.0, 7.16, bwMidZ);
   bw.add(rimW);
   const rimE = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, bwDepth + 0.4), m.sandstoneDark);
   rimE.position.set(28.0, 7.16, bwMidZ);
   bw.add(rimE);
+
+  // Walkable Symmetric Left (t=-15.8) & Right (t=+24.8) Internal Staircases (s=86 -> 102, y=0 -> 6.8)
+  const omSteps = 28;
+  const omRun = 16.0;
+  const omStepD = omRun / omSteps;
+  const omStepH = 6.8 / omSteps;
+  const omSlopeLen = Math.hypot(omRun, 6.8);
+  const omSlopeAng = Math.atan2(6.8, omRun);
+  for (const [stairLabel, sx] of [
+    ['W', -15.8],
+    ['E', 24.8],
+  ] as [string, number][]) {
+    for (let i = 0; i < omSteps; i++) {
+      const topY = (i + 1) * omStepH;
+      const sz = -(86.0 + (i + 0.5) * omStepD);
+      const step = new THREE.Mesh(
+        new THREE.BoxGeometry(3.15, topY, omStepD + 0.04),
+        i % 2 === 0 ? m.sandstoneLight : m.sandstone
+      );
+      step.position.set(sx, topY * 0.5, sz);
+      step.receiveShadow = true;
+      bw.add(step);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.04, 0.08), m.whitePlaster);
+      nose.position.set(sx, topY + 0.01, sz + omStepD * 0.44);
+      bw.add(nose);
+    }
+    for (const side of [-1, 1] as const) {
+      const rx = sx + side * 1.55;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, omSlopeLen + 0.25), m.whitePlaster);
+      rail.position.set(rx, 3.4 + 0.96, -94.0);
+      rail.rotation.x = omSlopeAng;
+      bw.add(rail);
+      for (let p = 0; p <= 4; p++) {
+        const f = p / 4;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), m.whitePlaster);
+        post.position.set(rx, f * 6.8 + 0.48, -(86.0 + f * omRun));
+        bw.add(post);
+      }
+      addLocalWallSegment(86.0, sx + side * 1.6, 102.0, sx + side * 1.6, 0.14, 0, 8.2, `Old Mess Stair Rail ${stairLabel}${side}`);
+    }
+    // 1st-floor stairwell drop guardrail across South edge (s = 86.0)
+    const dropRail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 0.14), m.whitePlaster);
+    dropRail.position.set(sx, 7.35, -86.0);
+    bw.add(dropRail);
+    addLocalWallSegment(86.0, sx - 1.6, 86.0, sx + 1.6, 0.14, 6.6, 8.4, `Old Mess Stairwell Guard ${stairLabel}`);
+  }
 
   // Open-air outer support yellow columns along West (t = -18.2) & East (t = +27.2) sides — ZERO side walls!
   for (const fx of [-18.2, 27.2]) {
@@ -900,6 +959,34 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       addLocalBoxCollider(sz, 3.1, fx, 0.96, 6.2, 0.96, 'Old Mess Open Colonnade Pillar');
     }
   }
+
+  // 2nd-Floor Open Dining / Gallery Level (y = 6.8 .. 11.4) matching real 2-story Old Mess!
+  const f2Roof = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.6, 0.55, bwDepth + 0.6), ochreMat);
+  f2Roof.position.set(bwMidX, 11.35, bwMidZ);
+  f2Roof.castShadow = false;
+  f2Roof.receiveShadow = true;
+  bw.add(f2Roof);
+  const f2Fascia = new THREE.Mesh(new THREE.BoxGeometry(bwW + 0.9, 0.24, bwDepth + 0.9), m.whitePlaster);
+  f2Fascia.position.set(bwMidX, 11.72, bwMidZ);
+  bw.add(f2Fascia);
+  // Upper-floor yellow colonnade columns + white safety railing along all 3 open sides
+  for (const fx of [-18.2, 27.2]) {
+    for (const sz of [84.0, 98.0, 110.0, 121.5]) {
+      const uCol = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 4.3, 12), ochreMat);
+      uCol.position.set(fx, 8.95, -sz);
+      bw.add(uCol);
+    }
+    const uRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.05, bwDepth - 0.8), m.whitePlaster);
+    uRail.position.set(fx, 7.35, bwMidZ);
+    bw.add(uRail);
+  }
+  const f2FrontRail = new THREE.Mesh(new THREE.BoxGeometry(bwW - 0.8, 1.05, 0.18), m.whitePlaster);
+  f2FrontRail.position.set(bwMidX, 7.35, -78.4);
+  bw.add(f2FrontRail);
+  // Solid 1st-floor perimeter safety railing colliders (minY=6.6, maxY=8.4)
+  addLocalWallSegment(78.0, -18.2, 122.0, -18.2, 0.22, 6.6, 8.4, 'Old Mess 1F Rail W');
+  addLocalWallSegment(78.0, 27.2, 122.0, 27.2, 0.22, 6.6, 8.4, 'Old Mess 1F Rail E');
+  addLocalWallSegment(78.4, -18.2, 78.4, 27.2, 0.22, 6.6, 8.4, 'Old Mess 1F Rail S');
 
   // Tall smooth yellow cylindrical columns (y = 0..6.2) with slim box collider on EVERY column!
   const colRowsS = [98.0, 110.0];
@@ -1023,15 +1110,15 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
     // Crowning rooftop Rajasthani chhatri on the rear block (s = 126.0, t = 4.5)
     buildSmallChhatri(bw, 4.5, oldMessHeight, -126.0, 1.35, m);
 
-    // Grand rooftop-facing South signage visible from Grand Staircase Terrace!
-    const heroSignFrame = new THREE.Mesh(new THREE.BoxGeometry(20.4, 2.5, 0.28), m.darkMetal);
-    heroSignFrame.position.set(4.45, 10.6, rearZ + 0.42);
+    // Grand rooftop-facing South signage perched cleanly above the 2nd-floor fascia (y = 12.85)!
+    const heroSignFrame = new THREE.Mesh(new THREE.BoxGeometry(21.4, 2.3, 0.28), m.darkMetal);
+    heroSignFrame.position.set(4.45, 12.85, rearZ + 0.42);
     bw.add(heroSignFrame);
     const heroSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(19.8, 2.15),
+      new THREE.PlaneGeometry(20.8, 1.98),
       makeGlowSign(
         'OLD MESS • FOOD COURT',
-        'TEA POST • NESCAFÉ • CHAAT • AMUL • XEROX',
+        'GROUND: NESCAFÉ & CCD • 1ST FLOOR: FOOD COURT',
         '#4a1d0b',
         '#fff3d6',
         '#fb923c',
@@ -1040,7 +1127,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
         0.8
       )
     );
-    heroSign.position.set(4.45, 10.6, rearZ + 0.58);
+    heroSign.position.set(4.45, 12.85, rearZ + 0.58);
     bw.add(heroSign);
   }
 
@@ -1049,7 +1136,7 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   band.position.set(bwMidX, 3.82, rearZ + 0.85);
   bw.add(band);
 
-  const shopSpecs: {
+  interface MessShopSpec {
     x: number;
     title: string;
     subtitle: string;
@@ -1057,7 +1144,105 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
     fg: string;
     accent: string;
     awningColor: number;
-  }[] = [
+  }
+
+  const buildShopBay = (s: MessShopSpec, baseY: number, width: number): void => {
+    const bay = new THREE.Group();
+    bay.position.set(s.x, baseY, rearZ + 1.65);
+
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, 2.85),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff1d6,
+        emissive: new THREE.Color(0xffbe6e),
+        emissiveIntensity: 0.48,
+        roughness: 0.5,
+      })
+    );
+    backWall.position.set(0, 1.42, -1.52);
+    bay.add(backWall);
+
+    for (const side of [-1, 1]) {
+      const liner = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.9, 1.65), m.whitePlaster);
+      liner.position.set(side * (width * 0.5 - 0.04), 1.45, -0.78);
+      bay.add(liner);
+    }
+    const soffit = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 1.7), alcoveDarkMat);
+    soffit.position.set(0, 2.66, -0.78);
+    bay.add(soffit);
+
+    const menuBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 0.72, 0.62),
+      makeGlowSign(s.title, s.subtitle, '#1b1412', s.fg, s.accent, 512, 112, 0.62)
+    );
+    menuBoard.position.set(0, 1.98, -1.46);
+    bay.add(menuBoard);
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(width - 0.5, 0.08, 0.45), m.wood);
+    shelf.position.set(0, 1.25, -1.25);
+    bay.add(shelf);
+
+    const counterBase = new THREE.Mesh(new THREE.BoxGeometry(width, 0.94, 0.68), m.wood);
+    counterBase.position.set(0, 0.47, -0.15);
+    counterBase.receiveShadow = true;
+    bay.add(counterBase);
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.08, 0.8), counterTopMat);
+    counterTop.position.set(0, 0.98, -0.12);
+    bay.add(counterTop);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.08, 0.82, 0.14),
+      makeGlowSign(s.title, s.subtitle, s.bg, s.fg, s.accent, 512, 144, 0.85)
+    );
+    signBoard.position.set(0, 3.16, 0.08);
+    bay.add(signBoard);
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.09, 0.78),
+      new THREE.MeshStandardMaterial({ color: s.awningColor, roughness: 0.72 })
+    );
+    awning.position.set(0, 2.6, 0.36);
+    awning.rotation.x = 0.28;
+    bay.add(awning);
+
+    bw.add(bay);
+  };
+
+  // GROUND FLOOR (y = 0): ONLY 2 flagship shops — NESCAFÉ & CAFÉ COFFEE DAY!
+  const groundShopSpecs: MessShopSpec[] = [
+    {
+      x: -1.8,
+      title: 'NESCAFÉ',
+      subtitle: 'COLD COFFEE • MAGGI • FRAPPÉ',
+      bg: '#7f1d1d',
+      fg: '#fef3c7',
+      accent: '#facc15',
+      awningColor: 0xb91c1c,
+    },
+    {
+      x: 10.8,
+      title: 'CAFÉ COFFEE DAY',
+      subtitle: 'ESPRESSO • CAPPUCCINO • SANDWICHES',
+      bg: '#4c1d95',
+      fg: '#f5f3ff',
+      accent: '#c084fc',
+      awningColor: 0x6d28d9,
+    },
+  ];
+  for (const px of [-7.5, 4.5, 16.5]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.8, 1.85), ochreMat);
+    pil.position.set(px, 1.9, rearZ + 0.85);
+    pil.receiveShadow = true;
+    bw.add(pil);
+    const pilBase = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.28, 2.0), m.sandstoneLight);
+    pilBase.position.set(px, 0.14, rearZ + 0.85);
+    bw.add(pilBase);
+  }
+  for (const s of groundShopSpecs) {
+    buildShopBay(s, 0, 10.2);
+  }
+
+  // 1ST FLOOR (y = 6.8): 5 upper food court shops!
+  const upperShopSpecs: MessShopSpec[] = [
     {
       x: -12.55,
       title: 'STATIONERY & XEROX',
@@ -1087,15 +1272,6 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
     },
     {
       x: 12.95,
-      title: 'NESCAFÉ',
-      subtitle: 'COLD COFFEE • MAGGI • FRAPPÉ',
-      bg: '#7f1d1d',
-      fg: '#fef3c7',
-      accent: '#facc15',
-      awningColor: 0xb91c1c,
-    },
-    {
-      x: 21.45,
       title: 'AMUL PARLOUR',
       subtitle: 'SUNDAES • SHAKES • DAIRY',
       bg: '#991b1b',
@@ -1103,90 +1279,27 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
       accent: '#fde68a',
       awningColor: 0xe11d48,
     },
+    {
+      x: 21.45,
+      title: 'JUICE & SHAKES',
+      subtitle: 'FRESH JUICE • MOCKTAILS',
+      bg: '#065f46',
+      fg: '#ecfdf5',
+      accent: '#34d399',
+      awningColor: 0x059669,
+    },
   ];
-
-  // Solid ochre pilasters framing all 5 ground-level recessed bays
   for (const px of [-16.8, -8.3, 0.2, 8.7, 17.2, 25.7]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.8, 1.85), ochreMat);
-    pil.position.set(px, 1.9, rearZ + 0.85);
-    pil.receiveShadow = true;
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 1.8), ochreMat);
+    pil.position.set(px, 6.8 + 1.9, rearZ + 0.85);
     bw.add(pil);
-    const pilBase = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.28, 2.0), m.sandstoneLight);
-    pilBase.position.set(px, 0.14, rearZ + 0.85);
-    bw.add(pilBase);
+  }
+  for (const s of upperShopSpecs) {
+    buildShopBay(s, 6.8, 7.3);
   }
 
-  const shopWidth = 7.3;
-  for (const s of shopSpecs) {
-    const bay = new THREE.Group();
-    bay.position.set(s.x, 0, rearZ + 1.65); // front line at s = 121.35
-
-    const backWall = new THREE.Mesh(
-      new THREE.PlaneGeometry(shopWidth, 2.85),
-      new THREE.MeshStandardMaterial({
-        color: 0xfff1d6,
-        emissive: new THREE.Color(0xffbe6e),
-        emissiveIntensity: 0.48,
-        roughness: 0.5,
-      })
-    );
-    backWall.position.set(0, 1.42, -1.52);
-    bay.add(backWall);
-
-    for (const side of [-1, 1]) {
-      const liner = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.9, 1.65), m.whitePlaster);
-      liner.position.set(side * (shopWidth * 0.5 - 0.04), 1.45, -0.78);
-      bay.add(liner);
-    }
-    const soffit = new THREE.Mesh(new THREE.BoxGeometry(shopWidth, 0.12, 1.7), alcoveDarkMat);
-    soffit.position.set(0, 2.66, -0.78);
-    bay.add(soffit);
-
-    const menuBoard = new THREE.Mesh(
-      new THREE.PlaneGeometry(shopWidth * 0.72, 0.62),
-      makeGlowSign(s.title, s.subtitle, '#1b1412', s.fg, s.accent, 512, 112, 0.62)
-    );
-    menuBoard.position.set(0, 1.98, -1.46);
-    bay.add(menuBoard);
-    const shelf = new THREE.Mesh(new THREE.BoxGeometry(shopWidth - 0.5, 0.08, 0.45), m.wood);
-    shelf.position.set(0, 1.25, -1.25);
-    bay.add(shelf);
-
-    // Built-in flush serving counter right at s = 121.2..121.9
-    const counterBase = new THREE.Mesh(new THREE.BoxGeometry(shopWidth, 0.94, 0.68), m.wood);
-    counterBase.position.set(0, 0.47, -0.15);
-    counterBase.receiveShadow = true;
-    bay.add(counterBase);
-    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(shopWidth + 0.06, 0.08, 0.8), counterTopMat);
-    counterTop.position.set(0, 0.98, -0.12);
-    bay.add(counterTop);
-
-    // Crisp backlit fascia signboard above bay opening
-    const signBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(shopWidth + 0.08, 0.82, 0.14),
-      makeGlowSign(s.title, s.subtitle, s.bg, s.fg, s.accent, 512, 144, 0.85)
-    );
-    signBoard.position.set(0, 3.16, 0.08);
-    bay.add(signBoard);
-
-    const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(shopWidth, 0.09, 0.78),
-      new THREE.MeshStandardMaterial({ color: s.awningColor, roughness: 0.72 })
-    );
-    awning.position.set(0, 2.6, 0.36);
-    awning.rotation.x = 0.28;
-    bay.add(awning);
-
-    // Upper mezzanine gallery arched window directly above the shop fascia
-    const upperWin = buildRajasthaniSideWindow(3.2, 1.85, m.whitePlaster, m.glassFacade, m.darkMetal);
-    upperWin.position.set(0, 4.05, -1.55);
-    bay.add(upperWin);
-
-    bw.add(bay);
-  }
-
-  // Solid wall collider sealing the rear ground-level counter wall at s = 121.2!
-  addLocalWallSegment(121.2, bwTMin, 121.2, bwTMax, 0.45, 0, 8.2, 'Old Mess Rear Shop Counter Wall');
+  // Solid wall collider sealing rear counter wall across BOTH Ground & 1st floor at s = 121.2!
+  addLocalWallSegment(121.2, bwTMin, 121.2, bwTMax, 0.45, 0, 11.8, 'Old Mess Rear Shop Counter Wall');
 
   // --- Long Dining Tables (with slim box colliders!) & INSTANCED Red Molded Chairs at y = 0 ---
   const redChairMat = new THREE.MeshStandardMaterial({ color: 0xc92534, roughness: 0.42, metalness: 0.05 });
@@ -1194,16 +1307,21 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   const chairSeatGeo = new THREE.BoxGeometry(0.44, 0.06, 0.42);
   const chairLegGeo = new THREE.BoxGeometry(0.045, 0.44, 0.045);
 
-  const tablePlacements: [number, number][] = [
-    // Main dining hall row (s = 104, between columns at s=98 & s=110; leaves t=14..22 open!)
-    [104.0, -12.2],
-    [104.0, -5.2],
-    [104.0, 3.0],
-    [104.0, 9.6],
-    // Sunny West wing dining row (s = 87)
-    [87.0, -11.8],
-    [87.0, -4.5],
-    [87.0, 3.2],
+  const tablePlacements: [number, number, number][] = [
+    // Ground-floor dining hall row (s = 104, between columns at s=98 & s=110)
+    [104.0, -12.2, 0],
+    [104.0, -5.2, 0],
+    [104.0, 3.0, 0],
+    [104.0, 9.6, 0],
+    // Ground-floor South dining row (s = 87)
+    [87.0, -11.8, 0],
+    [87.0, -4.5, 0],
+    [87.0, 3.2, 0],
+    // 1st-floor upper food court dining tables (y = 6.8)
+    [109.0, -10.0, 6.8],
+    [109.0, -2.0, 6.8],
+    [109.0, 6.0, 6.8],
+    [109.0, 14.0, 6.8],
   ];
   const chairsPerTable = 6;
   const totalChairs = tablePlacements.length * chairsPerTable;
@@ -1214,39 +1332,39 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   let cIdx = 0;
   let lIdx = 0;
 
-  for (const [ts, tx] of tablePlacements) {
+  for (const [ts, tx, ty] of tablePlacements) {
     const tz = -ts;
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.08, 1.08), m.whitePlaster);
-    tableTop.position.set(tx, 0.78, tz);
+    tableTop.position.set(tx, ty + 0.78, tz);
     tableTop.receiveShadow = true;
     bw.add(tableTop);
     for (const legX of [-1.42, 1.42]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.8), m.darkMetal);
-      leg.position.set(tx + legX, 0.38, tz);
+      leg.position.set(tx + legX, ty + 0.38, tz);
       bw.add(leg);
     }
 
     // Tight 3-cube box collider hugging the rotated table along its local X axis
     for (const dx of [-1.15, 0, 1.15]) {
-      addLocalBoxCollider(ts, 0.44, tx + dx, 0.95, 0.88, 0.95, 'Old Mess Dining Table');
+      addLocalBoxCollider(ts, ty + 0.44, tx + dx, 0.95, 0.88, 0.95, ty > 1 ? 'Old Mess Upper Dining Table' : 'Old Mess Dining Table');
     }
 
     for (const side of [-1, 1]) {
       for (let k = -1; k <= 1; k++) {
         const cx = tx + k * 1.02;
         const cz = tz + side * 0.8;
-        dummy.position.set(cx, 0.46, cz);
+        dummy.position.set(cx, ty + 0.46, cz);
         dummy.rotation.set(0, side > 0 ? Math.PI : 0, 0);
         dummy.updateMatrix();
         seatInst.setMatrixAt(cIdx, dummy.matrix);
 
-        dummy.position.set(cx, 0.69, cz + side * 0.19);
+        dummy.position.set(cx, ty + 0.69, cz + side * 0.19);
         dummy.updateMatrix();
         backInst.setMatrixAt(cIdx, dummy.matrix);
 
         for (const lx of [-0.17, 0.17]) {
           for (const lz of [-0.16, 0.16]) {
-            dummy.position.set(cx + lx, 0.22, cz + lz);
+            dummy.position.set(cx + lx, ty + 0.22, cz + lz);
             dummy.rotation.set(0, 0, 0);
             dummy.updateMatrix();
             legInst.setMatrixAt(lIdx++, dummy.matrix);
@@ -1261,20 +1379,20 @@ function buildOldMessFoodHub(root: THREE.Group, interactables: InteractableItem[
   legInst.instanceMatrix.needsUpdate = true;
   bw.add(legInst, seatInst, backInst);
 
-  // Interactable right in front of ground-level TEA POST (y = 0)!
-  const [teaX, teaZ] = stairToWorld(118.8, 4.45);
+  // Interactable right in front of ground-level NESCAFÉ / CCD (y = 0)!
+  const [teaX, teaZ] = stairToWorld(118.8, 4.5);
   interactables.push({
     id: 'food-chai-boost',
-    label: '[E] Grab Kulhad Chai & Cold Coffee',
+    label: '[E] Grab Nescafé / CCD Coffee',
     position: { x: teaX, y: 0, z: teaZ },
     radius: 6.5,
     onInteract: (ctx) => {
-      ctx.grantSpeedBoost(15, 'Chai Boost');
+      ctx.grantSpeedBoost(15, 'Cold Coffee Boost');
       ctx.playChime(true);
       ctx.showToast(
-        'OLD MESS • TEA POST × NESCAFÉ',
-        'Kulhad Chai Secured!',
-        '+15s Chai Boost activated. Explore MUJ faster — extra adrak on the house!'
+        'OLD MESS • NESCAFÉ × CAFÉ COFFEE DAY',
+        'Cold Coffee Secured!',
+        '+15s Coffee Boost activated. Head up the left or right stairs for the 1st-floor food court!'
       );
     },
   });

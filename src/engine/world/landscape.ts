@@ -2572,12 +2572,155 @@ function buildGrandStaircasePlaza(root: THREE.Group): void {
   }
 }
 
+function buildJoggersParkAndSidewalks(root: THREE.Group): void {
+  const m = getMaterials();
+
+  // 1. Exterior Raised Pedestrian Sidewalks along BOTH sides of Dehmi Kalan Road (758426673)
+  const mainRoad = REAL_ROADS.find((r) => r.id === 758426673);
+  if (mainRoad && mainRoad.points.length >= 2) {
+    const sidewalkMat = new THREE.MeshStandardMaterial({
+      color: 0xd8cec0,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const walkGeos: THREE.BufferGeometry[] = [];
+    const sideOffset = getEffectiveRoadWidth(mainRoad) * 0.5 + 1.15; // right outside asphalt edge (8.25m) to fence (10.05m)
+    for (const side of [-1, 1] as const) {
+      const poly = buildMiterOffsetPolyline(mainRoad.points, side, sideOffset);
+      const spans = clipOffsetPolylineByZ(poly, -320, 340, [
+        [96, 128],   // Subway exit cutout
+        [142, 196],  // Forecourt apron spanning Gate 2 <-> GHS Main Gate
+      ]);
+      for (const [a, b] of spans) {
+        const segGeo = createRibbonGeometry([a, b], 2.2, 0.08);
+        if (segGeo.attributes.position && segGeo.attributes.position.count > 0) {
+          walkGeos.push(segGeo);
+        } else {
+          segGeo.dispose();
+        }
+      }
+    }
+    if (walkGeos.length > 0) {
+      const walkMesh = new THREE.Mesh(mergeBufferGeometries(walkGeos), sidewalkMat);
+      walkMesh.name = 'dehmi_kalan_exterior_sidewalks';
+      walkMesh.receiveShadow = true;
+      walkMesh.castShadow = false;
+      root.add(walkMesh);
+    }
+  }
+
+  // 2. Authentic Jogger's Park inside the real OSM Jogging Track oval (-164, 0, 319)
+  const park = new THREE.Group();
+  park.name = 'joggers_park';
+  const px = -164;
+  const pz = 319;
+  park.position.set(px, 0, pz);
+  park.rotation.y = -0.355; // aligned cleanly with OSM Jogging Track axis
+
+  // Lush manicured inner grass lawn inside track loop
+  const lawnGeo = new THREE.ShapeGeometry(
+    (() => {
+      const s = new THREE.Shape();
+      s.absellipse(0, 0, 50, 14, 0, Math.PI * 2, false, 0);
+      return s;
+    })(),
+    36
+  );
+  lawnGeo.rotateX(-Math.PI / 2);
+  const lawnMesh = new THREE.Mesh(lawnGeo, m.grass);
+  lawnMesh.position.y = 0.015;
+  lawnMesh.receiveShadow = true;
+  park.add(lawnMesh);
+
+  // Inner stone promenade walkway & central flowerbed gazebo circle
+  const pathGeo = new THREE.BoxGeometry(92, 0.04, 2.8);
+  const pathMesh = new THREE.Mesh(pathGeo, m.paver);
+  pathMesh.position.y = 0.025;
+  pathMesh.receiveShadow = true;
+  park.add(pathMesh);
+
+  const hubDisc = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.4, 0.24, 24), m.sandstoneLight);
+  hubDisc.position.y = 0.12;
+  hubDisc.receiveShadow = true;
+  park.add(hubDisc);
+  const hubFlower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.42, 20), m.foliage);
+  hubFlower.position.y = 0.28;
+  const hubTop = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 1), m.bougainvillea);
+  hubTop.scale.set(1.8, 0.65, 1.8);
+  hubTop.position.y = 0.85;
+  park.add(hubFlower, hubTop);
+
+  // 6 wooden park benches facing inner lawn
+  const benchPositions: Array<[number, number, number]> = [
+    [-34, -8.5, 0],
+    [-16, -8.5, 0],
+    [16, -8.5, 0],
+    [34, -8.5, 0],
+    [-20, 8.5, Math.PI],
+    [20, 8.5, Math.PI],
+  ];
+  for (const [bx, bz, brot] of benchPositions) {
+    const b = new THREE.Group();
+    b.position.set(bx, 0, bz);
+    b.rotation.y = brot;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.09, 0.6), m.wood);
+    seat.position.y = 0.48;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.08), m.wood);
+    back.position.set(0, 0.78, -0.26);
+    const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.56), m.darkMetal);
+    l1.position.set(-0.98, 0.24, 0);
+    const l2 = l1.clone();
+    l2.position.x = 0.98;
+    b.add(seat, back, l1, l2);
+    park.add(b);
+  }
+
+  // 6 glowing park lamp posts along the central walkway
+  for (const lx of [-38, -22, -7, 7, 22, 38]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 8), m.darkMetal);
+    post.position.set(lx, 1.8, -2.1);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), m.lampBulb);
+    globe.position.set(lx, 3.72, -2.1);
+    park.add(post, globe);
+  }
+
+  // Entrance signboard arch at North edge of Jogger's Park
+  const archG = new THREE.Group();
+  archG.position.set(0, 0, -14.8);
+  for (const ax of [-3.2, 3.2]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.8, 0.55), m.sandstone);
+    col.position.set(ax, 1.9, 0);
+    archG.add(col);
+  }
+  const archTop = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.85, 0.55), m.sandstoneDark);
+  archTop.position.set(0, 3.85, 0);
+  archG.add(archTop);
+  const parkSignTex = createSignTexture("JOGGER'S PARK", 'WALKING TRACK • GARDENS • FITNESS', {
+    bg: '#14532d',
+    fg: '#ecfdf5',
+    accent: '#4ade80',
+    width: 640,
+    height: 120,
+  });
+  const parkSignMat = new THREE.MeshStandardMaterial({ map: parkSignTex, roughness: 0.45, side: THREE.DoubleSide });
+  const parkSign = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 0.72), parkSignMat);
+  parkSign.position.set(0, 3.85, 0.3);
+  const parkSignBack = parkSign.clone();
+  parkSignBack.position.z = -0.3;
+  parkSignBack.rotation.y = Math.PI;
+  archG.add(parkSign, parkSignBack);
+  park.add(archG);
+
+  root.add(park);
+}
+
 export function buildLandscape(scene: THREE.Scene): void {
   const root = new THREE.Group();
   root.name = 'campus_landscape';
 
   const spatialIdx = buildSpatialIndex();
   buildGroundAndSubwayCutouts(root);
+  buildJoggersParkAndSidewalks(root);
   buildRealRoads(root);
   buildStripedCurbs(root);
   buildGrandStaircasePlaza(root);
