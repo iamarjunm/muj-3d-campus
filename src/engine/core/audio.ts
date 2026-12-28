@@ -14,6 +14,7 @@ export class CampusAudio {
   private fountainGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private chillGain: GainNode | null = null;
+  private recordDest: MediaStreamAudioDestinationNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private initialized = false;
   public muted = false;
@@ -100,12 +101,21 @@ export class CampusAudio {
     this.chillGain.connect(this.master!);
   }
 
-  toggleMute(): boolean {
+  public toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45, this.ctx.currentTime, 0.08);
     }
     return this.muted;
+  }
+
+  public getCaptureStream(): MediaStream | null {
+    if (!this.initialized || !this.ctx || !this.master) return null;
+    if (!this.recordDest) {
+      this.recordDest = this.ctx.createMediaStreamDestination();
+      this.master.connect(this.recordDest);
+    }
+    return this.recordDest.stream;
   }
 
   toggleChillMusic(): boolean {
@@ -407,6 +417,14 @@ export class CampusAudio {
   }
 
   dispose(): void {
+    if (this.recordDest) {
+      try {
+        this.master?.disconnect(this.recordDest);
+      } catch {
+        // Ignore disconnect errors on shutdown
+      }
+      this.recordDest = null;
+    }
     if (this.ctx) {
       this.ctx.close().catch(() => undefined);
       this.ctx = null;

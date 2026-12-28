@@ -3589,9 +3589,10 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   porticoGroup.add(crestDisc);
 
   // Concentric gray-and-terracotta stone circular Flag Plaza (r = 15m) straight on the Dome Portico ↔ VIP Gate 1 sightline!
-  const flagPlazaX = 113.5;
-  const flagPlazaZ = 218.0;
-  const axisRotY = 0.26;
+  // Unified straight ceremonial axis rotY = 0.34 matching porticoRotY!
+  const flagPlazaX = 114.67;
+  const flagPlazaZ = 213.58;
+  const axisRotY = 0.34;
   const flagPlaza = new THREE.Group();
   flagPlaza.name = 'vip_flag_plaza_circle';
   flagPlaza.position.set(flagPlazaX, 0, flagPlazaZ);
@@ -3653,8 +3654,8 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   root.add(axisGroup);
 
   const promSegs: Array<{ zCenter: number; len: number }> = [
-    { zCenter: -24.2, len: 18.8 }, // Dome Portico apron -> North edge of Flag Plaza circle
-    { zCenter: 20.1, len: 10.6 },  // South edge of Flag Plaza circle -> VIP Gate 1 triple arch
+    { zCenter: -21.5, len: 13.0 }, // Dome Portico apron -> North edge of Flag Plaza circle
+    { zCenter: 26.5, len: 23.0 },  // South edge of Flag Plaza circle cleanly through VIP Gate 1 to SE Highway
   ];
   for (const ps of promSegs) {
     addBox(axisGroup, 9.6, 0.07, ps.len, m.concrete, 0, 0.035, ps.zCenter, false, true);
@@ -3664,8 +3665,8 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
 
   // 12 Instanced Royal Palms flanking the Flag Plaza & axial promenade (zero sightline blocking!)
   const royalPalmLocal: Array<[number, number, number]> = [
-    [-8.4, -27.2, 1.0],
-    [8.4, -27.2, 1.06],
+    [-8.4, -25.2, 1.0],
+    [8.4, -25.2, 1.06],
     [-8.4, -19.8, 0.96],
     [8.4, -19.8, 1.02],
     [-12.8, -10.2, 1.08],
@@ -3674,8 +3675,8 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     [16.6, 0.0, 1.08],
     [-12.8, 10.2, 1.0],
     [12.8, 10.2, 0.96],
-    [-8.4, 18.2, 1.02],
-    [8.4, 18.2, 0.98],
+    [-8.4, 17.6, 1.02],
+    [8.4, 17.6, 0.98],
   ];
   const rPalmTrunkMat = new THREE.MeshStandardMaterial({ color: 0xa69f96, roughness: 0.9 });
   const rPalmTrunkInst = new THREE.InstancedMesh(createRoyalPalmTrunkGeometry(), rPalmTrunkMat, royalPalmLocal.length);
@@ -3703,10 +3704,10 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
   rPalmCrownInst.instanceMatrix.needsUpdate = true;
   axisGroup.add(rPalmTrunkInst, rPalmCrownInst);
 
-  // --- C. TRIPLE-ARCH OCHRE-AND-WHITE-CHHATRI VIP GATE 1 at (120, 243) ---
-  const vipX = 120;
-  const vipZ = 243;
-  const vipRotY = 0.36;
+  // --- C. TRIPLE-ARCH OCHRE-AND-WHITE-CHHATRI VIP GATE 1 aligned squarely along Dome South axis (rotY = 0.34) ---
+  const vipX = 123.01;
+  const vipZ = 237.15;
+  const vipRotY = 0.34;
   const vipArchFrame = new THREE.Group();
   vipArchFrame.name = 'vip_gate_1_triple_arch';
   vipArchFrame.position.set(vipX, 0, vipZ);
@@ -3786,9 +3787,9 @@ export function buildAcademicZone(scene: THREE.Scene): AcademicZoneHandle {
     buildWroughtIronGateLeaf(hinge, 4.4, 3.7, m);
     vipArchFrame.add(hinge);
 
-    // Radiating ochre masonry + wrought-iron wing walls
+    // Radiating ochre masonry + wrought-iron wing walls terminating flush at SE fence (East) & South boundary (West)
     const wStart = side * 14.3;
-    const wEnd = side * 24.5;
+    const wEnd = side > 0 ? 18.07 : -26.0;
     const wSpan = Math.abs(wEnd - wStart);
     const wMid = (wStart + wEnd) * 0.5;
     addBox(vipArchFrame, wSpan, 1.35, 0.85, m.sandstone, wMid, 0.675, 0);

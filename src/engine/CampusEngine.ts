@@ -104,6 +104,7 @@ export class CampusEngine {
   private worldReady = false;
   private started = false;
   private inputPaused = false;
+  private externalCamera = false;
   private concertMode = false;
   private medallionsFound = 0;
   private totalMedallions = 8;
@@ -574,7 +575,9 @@ export class CampusEngine {
     let sprinting = false;
     let surface: SurfaceType = 'stone';
 
-    if (this.started) {
+    if (this.externalCamera) {
+      // External cinematic camera drives position/lookAt directly
+    } else if (this.started) {
       const res = this.player.update(dt);
       speed = res.speed;
       onGround = res.onGround;
@@ -590,9 +593,11 @@ export class CampusEngine {
       this.updateOrbitCamera(this.elapsed);
     }
 
-    const focusPos = this.started
-      ? { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z }
-      : { x: 0, y: 12, z: -12 };
+    const focusPos = this.externalCamera
+      ? { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }
+      : this.started
+        ? { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z }
+        : { x: 0, y: 12, z: -12 };
     this.sky.update(dt, this.elapsed, focusPos);
 
     const nightFactor = this.sky.getNightFactor();
@@ -821,6 +826,42 @@ export class CampusEngine {
     this.audio.unlock();
     this.activeInteractable.onInteract(this.createInteractionContext());
     this.emitHud();
+  }
+
+  public isWorldReady(): boolean {
+    return this.worldReady;
+  }
+
+  public getCanvas(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
+  public getAudioStream(): MediaStream | null {
+    return this.audio.getCaptureStream();
+  }
+
+  public setExternalCamera(active: boolean): void {
+    this.externalCamera = active;
+  }
+
+  public setCinematicCamera(
+    px: number,
+    py: number,
+    pz: number,
+    lx: number,
+    ly: number,
+    lz: number,
+    snapShadow = false
+  ): void {
+    this.externalCamera = true;
+    this.camera.position.set(px, py, pz);
+    this.camera.lookAt(lx, ly, lz);
+    this.camera.updateMatrixWorld();
+    if (snapShadow) {
+      this.shadowDirty = true;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.updatePooledLights({ x: px, y: py, z: pz });
+    }
   }
 
   public resize = (): void => {

@@ -238,8 +238,9 @@ function isClearOfStructures(
   // Oneiros Festival Stage & front plaza apron
   if (Math.hypot(x - 58, z - 92) < 22) return false;
 
-  // Keep VIP Gate 1 <-> Dome sightline clear
-  if (Math.hypot(x - 112, z - 228) < 12) return false;
+  // Keep VIP Gate 1 <-> Flag Plaza <-> Dome sightline clear
+  if (Math.hypot(x - 114.7, z - 213.6) < 18) return false;
+  if (Math.hypot(x - 123, z - 237) < 16) return false;
 
   // Left of Main Gate 2
   if (x >= -130 && x <= -25 && z >= 152 && z <= 260) return false;
@@ -1018,30 +1019,31 @@ function buildPerimeterWalls(root: THREE.Group): FenceSpan[] {
   if (connectingRoad && connectingRoad.points.length >= 2) {
     const offset = getEffectiveRoadWidth(connectingRoad) * 0.5 + 1.8;
 
-    // 1. MUJ Academic West Roadside Fence (East side of road 758426673, z in [-340, 340])
+    // 1. MUJ Academic West Roadside Fence (East side of road 758426673, z in [-340, 244.34])
+    // Terminates South at z=244.34 to seal tightly against the South Campus Boundary Fence west of VIP Gate 1!
     const eastPoly = buildMiterOffsetPolyline(connectingRoad.points, 1, offset);
-    const eastSpans = clipOffsetPolylineByZ(eastPoly, -340, 340, [
-      [96, 118],      // Subway Academic Exit (-132, 108)
-      [145.6, 175.8], // MUJ Main Gate 2 rotated wing span
+    const eastSpans = clipOffsetPolylineByZ(eastPoly, -340, 244.34, [
+      [96, 118],       // Subway Academic Exit (-132, 108)
+      [136.45, 175.8], // MUJ Main Gate 2 + North biometric pedestrian plaza & guard house (-125.81, 136.45)
     ]);
     for (const [a, b] of eastSpans) {
       appendWroughtIronSpan(a[0], a[1], b[0], b[1], 'MUJ West Roadside Perimeter Fence');
     }
 
-    // Flush tie-in ONLY if gap > 0.4m to Gate 2's actual rotated North/South wing tips
-    const g2NorthEnd = findSpanEndpointAtZ(eastSpans, 145.6);
-    if (g2NorthEnd && Math.hypot(g2NorthEnd[0] + 121.11, g2NorthEnd[1] - 145.72) > 0.4) {
+    // Flush tie-in ONLY if gap > 0.35m to Gate 2's actual Guard House outer corner & South wing tip
+    const g2NorthEnd = findSpanEndpointAtZ(eastSpans, 136.45);
+    if (g2NorthEnd && Math.hypot(g2NorthEnd[0] + 125.81, g2NorthEnd[1] - 136.45) > 0.35) {
       appendWroughtIronSpan(
         g2NorthEnd[0],
         g2NorthEnd[1],
-        -121.11,
-        145.72,
-        'MUJ Gate 2 North Wing Connector Fence'
+        -125.81,
+        136.45,
+        'MUJ Gate 2 North Guard House Connector Fence'
       );
     }
 
     const g2SouthEnd = findSpanEndpointAtZ(eastSpans, 175.8);
-    if (g2SouthEnd && Math.hypot(g2SouthEnd[0] + 105.89, g2SouthEnd[1] - 175.68) > 0.4) {
+    if (g2SouthEnd && Math.hypot(g2SouthEnd[0] + 105.89, g2SouthEnd[1] - 175.68) > 0.35) {
       appendWroughtIronSpan(
         g2SouthEnd[0],
         g2SouthEnd[1],
@@ -1125,19 +1127,63 @@ function buildPerimeterWalls(root: THREE.Group): FenceSpan[] {
     );
   }
 
-  // 3. SE Campus Highway Roadside Boundary Fence past VIP Gate 1 (120, 243)
-  // Runs on West (campus) side of road 160118929 from z=-64 (East wall) to z=434 (South wall)
+  // 3. SE Campus Highway Roadside Boundary Fence stopping flush at VIP Gate 1 East wing (140.05, 231.12)
+  // Plus tightened MUJ South Campus Boundary Fence linking VIP Gate 1 West wing (98.50, 245.82) to Dehmi Kalan fence (-74.40, 244.34)!
   const seHighway = REAL_ROADS.find((r) => r.id === 160118929);
   if (seHighway && seHighway.points.length >= 2) {
     const seOffset = seHighway.width * 0.5 + 1.4;
     const sePoly = buildMiterOffsetPolyline(seHighway.points, -1, seOffset);
-    const seSpans = clipOffsetPolylineByZ(sePoly, -174, 434, [
-      [230, 264], // VIP Gate 1 (120, 243)
-    ]);
+    const seSpans = clipOffsetPolylineByZ(sePoly, -78, 231.12, []);
     for (const [a, b] of seSpans) {
       appendWroughtIronSpan(a[0], a[1], b[0], b[1], 'SE Campus Perimeter Fence');
     }
+    const seNorthEnd = findSpanEndpointAtZ(seSpans, -78);
+    if (seNorthEnd && Math.abs(WORLD_BOUNDS.maxX - seNorthEnd[0]) > 0.35) {
+      appendWroughtIronSpan(
+        seNorthEnd[0],
+        seNorthEnd[1],
+        WORLD_BOUNDS.maxX,
+        seNorthEnd[1],
+        'SE Campus East Corner Seal Fence'
+      );
+    }
+    const seSouthEnd = findSpanEndpointAtZ(seSpans, 231.12);
+    if (seSouthEnd && Math.hypot(seSouthEnd[0] - 140.05, seSouthEnd[1] - 231.12) > 0.35) {
+      appendWroughtIronSpan(
+        seSouthEnd[0],
+        seSouthEnd[1],
+        140.05,
+        231.12,
+        'VIP Gate 1 East Wing Connector Fence'
+      );
+    }
   }
+
+  let westSouthEndpoint: [number, number] = [-74.4, 244.34];
+  if (connectingRoad && connectingRoad.points.length >= 2) {
+    const westEastPoly = buildMiterOffsetPolyline(
+      connectingRoad.points,
+      1,
+      getEffectiveRoadWidth(connectingRoad) * 0.5 + 1.8
+    );
+    const hit = clipOffsetPolylineByZ(westEastPoly, 243.5, 244.34, []);
+    const found = findSpanEndpointAtZ(hit, 244.34, 1.0);
+    if (found) westSouthEndpoint = found;
+  }
+  appendWroughtIronSpan(
+    98.5,
+    245.82,
+    20.0,
+    245.2,
+    'MUJ South Campus Boundary Fence East'
+  );
+  appendWroughtIronSpan(
+    20.0,
+    245.2,
+    westSouthEndpoint[0],
+    westSouthEndpoint[1],
+    'MUJ South Campus Boundary Fence West'
+  );
 
   // Batch all wrought-iron roadside fence components into minimal InstancedMesh draw calls
   if (plinthMatrices.length > 0) {
@@ -1742,9 +1788,9 @@ function buildSignposts(root: THREE.Group): void {
   const m = getMaterials();
   const postDefs: SignpostDef[] = [
     {
-      x: 108,
-      z: 226,
-      rotY: -0.36,
+      x: 106,
+      z: 228,
+      rotY: -0.34,
       heading: 'VIP GATE',
       sub: 'GATE NO. 1',
       blades: [
@@ -2587,10 +2633,17 @@ function buildJoggersParkAndSidewalks(root: THREE.Group): void {
     const sideOffset = getEffectiveRoadWidth(mainRoad) * 0.5 + 1.15; // right outside asphalt edge (8.25m) to fence (10.05m)
     for (const side of [-1, 1] as const) {
       const poly = buildMiterOffsetPolyline(mainRoad.points, side, sideOffset);
-      const spans = clipOffsetPolylineByZ(poly, -320, 340, [
-        [96, 128],   // Subway exit cutout
-        [142, 196],  // Forecourt apron spanning Gate 2 <-> GHS Main Gate
-      ]);
+      const gaps: [number, number][] =
+        side === 1
+          ? [
+              [96, 128],  // Subway exit cutout
+              [136, 196], // Gate 2 biometric plaza + Guard House + Forecourt apron
+            ]
+          : [
+              [96, 128],  // Subway exit cutout
+              [142, 196], // GHS Main Gate forecourt apron
+            ];
+      const spans = clipOffsetPolylineByZ(poly, -320, side === 1 ? 245 : 340, gaps);
       for (const [a, b] of spans) {
         const segGeo = createRibbonGeometry([a, b], 2.2, 0.08);
         if (segGeo.attributes.position && segGeo.attributes.position.count > 0) {

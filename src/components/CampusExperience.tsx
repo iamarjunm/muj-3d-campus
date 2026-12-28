@@ -97,6 +97,7 @@ export default function CampusExperience() {
       onLoadProgress: (p) => setLoadProgress(p),
     });
     engineRef.current = engine;
+    (window as unknown as { __mujEngine?: CampusEngine }).__mujEngine = engine;
 
     const observer = new ResizeObserver(() => {
       engine.resize();
@@ -105,6 +106,7 @@ export default function CampusExperience() {
 
     return () => {
       observer.disconnect();
+      delete (window as unknown as { __mujEngine?: CampusEngine }).__mujEngine;
       engine.dispose();
       engineRef.current = null;
     };
